@@ -1,0 +1,44 @@
+Here’s a **powerful, structured prompt** you can use to design an application for **Problem Statement 10 – Solar Panel Efficiency Optimizer** (from your PDF):
+
+---
+
+### 🌞 Prompt for Application Design
+
+**Prompt Title:**
+*AI-Powered Solar Panel Efficiency Optimizer – Smart Monitoring App*
+
+**Prompt:**
+
+> Design a **mobile and web application** for an **AI-powered Solar Panel Efficiency Optimizer** that monitors, predicts, and improves the performance of solar panels in real time.
+>
+> The application should include the following features and goals:
+>
+> 1. **Real-Time Monitoring Dashboard:**
+>
+>    * Display live data from IoT sensors (or simulated inputs) such as solar irradiance, panel temperature, dust accumulation, tilt angle, and energy output.
+>    * Include graphical charts for hourly/daily/weekly energy generation and efficiency.
+> 2. **AI Predictive Analytics:**
+>
+>    * Use machine learning models to predict performance degradation or power losses caused by environmental and operational factors.
+>    * Generate early warnings for maintenance needs or potential faults.
+> 3. **Smart Recommendations System:**
+>
+>    * Suggest optimal actions like cleaning schedules, tilt adjustments, or energy-saving tips.
+>    * Rank recommendations by impact and urgency.
+> 4. **Offline-First Architecture:**
+>
+>    * Ensure that the app functions with minimal or no internet connectivity, ideal for rural setups.
+> 5. **User Interface Design:**
+>
+>    * Create an intuitive dashboard with real-time visualizations (charts, gauges, alerts).
+>    * Include user-friendly sections for trends, recommendations, and system health reports.
+> 6. **Scalability and Cost Efficiency:**
+>
+>    * Design it to support small- to medium-scale installations (e.g., schools, households, rural microgrids).
+>
+> Use a **clean, modern design** inspired by sustainability and renewable energy themes (green, yellow, blue tones).
+> Incorporate **AI explainability features** that help users understand why certain recommendations are made.
+
+---
+
+Would you like me to turn this into a **UI/UX design prompt** (for Figma or an AI design tool like Uizard or Midjourney), or a **development prompt** (for generating actual code and architecture)?
