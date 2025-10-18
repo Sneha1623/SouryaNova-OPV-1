@@ -1,0 +1,133 @@
+import { sql } from "drizzle-orm";
+import { pgTable, text, varchar, real, timestamp, integer, boolean } from "drizzle-orm/pg-core";
+import { createInsertSchema } from "drizzle-zod";
+import { z } from "zod";
+
+// Sensor Reading Schema - Real-time IoT data
+export const sensorReadings = pgTable("sensor_readings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  timestamp: timestamp("timestamp").notNull().defaultNow(),
+  energyOutput: real("energy_output").notNull(), // in Watts
+  sunlightIntensity: real("sunlight_intensity").notNull(), // in W/m²
+  temperature: real("temperature").notNull(), // in °C
+  dustLevel: real("dust_level").notNull(), // Scale 0-10
+  tiltAngle: real("tilt_angle").notNull(), // in degrees
+  efficiencyPercent: real("efficiency_percent").notNull(), // calculated efficiency %
+});
+
+// AI Prediction Schema - Forecasted performance
+export const predictions = pgTable("predictions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  timestamp: timestamp("timestamp").notNull().defaultNow(),
+  predictedDate: timestamp("predicted_date").notNull(),
+  predictedEfficiency: real("predicted_efficiency").notNull(),
+  degradationRisk: text("degradation_risk").notNull(), // 'low' | 'medium' | 'high'
+  confidenceScore: real("confidence_score").notNull(), // 0-1
+  factors: text("factors").notNull(), // JSON string of contributing factors
+});
+
+// Smart Recommendation Schema
+export const recommendations = pgTable("recommendations", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  timestamp: timestamp("timestamp").notNull().defaultNow(),
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  type: text("type").notNull(), // 'cleaning' | 'tilt_adjustment' | 'maintenance' | 'optimization'
+  urgency: text("urgency").notNull(), // 'low' | 'medium' | 'high'
+  impactScore: real("impact_score").notNull(), // 0-100
+  aiExplanation: text("ai_explanation").notNull(),
+  implemented: boolean("implemented").notNull().default(false),
+});
+
+// Alert Schema
+export const alerts = pgTable("alerts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  timestamp: timestamp("timestamp").notNull().defaultNow(),
+  level: text("level").notNull(), // 'info' | 'warning' | 'error'
+  message: text("message").notNull(),
+  details: text("details").notNull(),
+  dismissed: boolean("dismissed").notNull().default(false),
+});
+
+// System Health Schema
+export const systemHealth = pgTable("system_health", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  timestamp: timestamp("timestamp").notNull().defaultNow(),
+  sensorStatus: text("sensor_status").notNull(), // 'online' | 'offline' | 'degraded'
+  lastUpdate: timestamp("last_update").notNull(),
+  diagnosticMessage: text("diagnostic_message"),
+});
+
+// Insert Schemas
+export const insertSensorReadingSchema = createInsertSchema(sensorReadings).omit({
+  id: true,
+  timestamp: true,
+});
+
+export const insertPredictionSchema = createInsertSchema(predictions).omit({
+  id: true,
+  timestamp: true,
+});
+
+export const insertRecommendationSchema = createInsertSchema(recommendations).omit({
+  id: true,
+  timestamp: true,
+  implemented: true,
+});
+
+export const insertAlertSchema = createInsertSchema(alerts).omit({
+  id: true,
+  timestamp: true,
+  dismissed: true,
+});
+
+export const insertSystemHealthSchema = createInsertSchema(systemHealth).omit({
+  id: true,
+  timestamp: true,
+});
+
+// TypeScript Types
+export type SensorReading = typeof sensorReadings.$inferSelect;
+export type InsertSensorReading = z.infer<typeof insertSensorReadingSchema>;
+
+export type Prediction = typeof predictions.$inferSelect;
+export type InsertPrediction = z.infer<typeof insertPredictionSchema>;
+
+export type Recommendation = typeof recommendations.$inferSelect;
+export type InsertRecommendation = z.infer<typeof insertRecommendationSchema>;
+
+export type Alert = typeof alerts.$inferSelect;
+export type InsertAlert = z.infer<typeof insertAlertSchema>;
+
+export type SystemHealth = typeof systemHealth.$inferSelect;
+export type InsertSystemHealth = z.infer<typeof insertSystemHealthSchema>;
+
+// API Response Types
+export type DashboardStats = {
+  currentReading: SensorReading;
+  todayAverage: {
+    energyOutput: number;
+    efficiency: number;
+    sunlightIntensity: number;
+  };
+  activeAlerts: Alert[];
+  topRecommendations: Recommendation[];
+};
+
+export type HistoricalData = {
+  readings: SensorReading[];
+  timeRange: '1h' | '6h' | '24h' | '7d' | '30d';
+};
+
+export type AnalyticsData = {
+  predictions: Prediction[];
+  performanceTrend: {
+    date: string;
+    efficiency: number;
+  }[];
+  degradationRiskSummary: {
+    low: number;
+    medium: number;
+    high: number;
+  };
+};
