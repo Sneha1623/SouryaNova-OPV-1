@@ -1,31 +1,28 @@
 
 import type { Express, Request, Response } from "express";
-import { SensorSimulator } from "./sensor-simulator";
+import { sensorSimulator } from "./sensor-simulator";
 import { AIEngine } from "./ai-engine";
-import { MemStorage } from "./storage";
+import { storage } from "./storage";
 import { pdfGenerator } from "./pdf-generator";
 import type { SensorReading, Recommendation, Alert } from "../shared/schema";
 
-const simulator = new SensorSimulator();
 const aiEngine = new AIEngine();
-const storage = new MemStorage();
 
 // Weather API integration (OpenWeatherMap - free tier)
 async function fetchWeatherData(lat: number = 28.6139, lon: number = 77.2090) {
   try {
-    // Using Delhi coordinates as default
-    const apiKey = process.env.WEATHER_API_KEY || 'demo'; // User should add their key
+    const apiKey = process.env.WEATHER_API_KEY || 'demo';
     const response = await fetch(
       `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${apiKey}&units=metric`
     );
     
     if (!response.ok) {
-      // Fallback to simulated data if API fails
       return {
         temperature: 30 + Math.random() * 10,
         humidity: 40 + Math.random() * 30,
-        dustFactor: Math.random() * 5, // 0-5 scale
-        windSpeed: 5 + Math.random() * 10
+        dustFactor: Math.random() * 5,
+        windSpeed: 5 + Math.random() * 10,
+        condition: 'Clear',
       };
     }
     
@@ -33,54 +30,200 @@ async function fetchWeatherData(lat: number = 28.6139, lon: number = 77.2090) {
     return {
       temperature: data.main.temp,
       humidity: data.main.humidity,
-      dustFactor: data.main.pressure < 1010 ? 3 : 1, // Low pressure = more dust
-      windSpeed: data.wind.speed
+      dustFactor: data.main.pressure < 1010 ? 3 : 1,
+      windSpeed: data.wind.speed,
+      condition: data.weather[0]?.main || 'Clear',
     };
   } catch (error) {
-    // Fallback to simulated data
     return {
       temperature: 30 + Math.random() * 10,
       humidity: 40 + Math.random() * 30,
       dustFactor: Math.random() * 5,
-      windSpeed: 5 + Math.random() * 10
+      windSpeed: 5 + Math.random() * 10,
+      condition: 'Clear',
     };
   }
 }
 
 export function registerRoutes(app: Express) {
-  // Dashboard Stats with Weather Integration
+  //==============================================
+  // PANEL MANAGEMENT ROUTES
+  //==============================================
+
+  // Get all panels with current readings (Grid View)
+  app.get("/api/panels", async (req: Request, res: Response) => {
+    try {
+      const panels = await storage.getPanelsWithCurrentReadings();
+      
+      // Calculate summary stats
+      const summary = {
+        total: panels.length,
+        active: panels.filter(p => p.status === 'active').length,
+        maintenance: panels.filter(p => p.status === 'maintenance').length,
+        offline: panels.filter(p => p.status === 'offline').length,
+        damaged: panels.filter(p => p.status === 'damaged').length,
+        averageHealth: panels.reduce((sum, p) => sum + p.healthScore, 0) / panels.length,
+        averageEfficiency: panels.reduce((sum, p) => sum + (p.currentReading?.efficiencyPercent || 0), 0) / panels.length,
+      };
+
+      res.json({ panels, summary });
+    } catch (error) {
+      console.error('Error fetching panels:', error);
+      res.status(500).json({ error: "Failed to fetch panels" });
+    }
+  });
+
+  // Get individual panel details
+  app.get("/api/panels/:id", async (req: Request, res: Response) => {
+    try {
+      const { id } = req.params;
+      const panelDetail = await storage.getPanelDetail(id);
+      
+      if (!panelDetail) {
+        return res.status(404).json({ error: "Panel not found" });
+      }
+
+      res.json(panelDetail);
+    } catch (error) {
+      console.error('Error fetching panel detail:', error);
+      res.status(500).json({ error: "Failed to fetch panel details" });
+    }
+  });
+
+  // Generate sensor reading for a specific panel
+  app.post("/api/panels/:id/reading", async (req: Request, res: Response) => {
+    try {
+      const { id } = req.params;
+      const panel = await storage.getPanelById(id);
+      
+      if (!panel) {
+        return res.status(404).json({ error: "Panel not found" });
+      }
+
+      const weatherData = await fetchWeatherData();
+      const sensorData = sensorSimulator.generateSensorData(id);
+      
+      // Apply weather influence
+      sensorData.temperature = weatherData.temperature + (Math.random() - 0.5) * 3;
+      sensorData.dustLevel = Math.min(10, sensorData.dustLevel + weatherData.dustFactor * 0.3);
+
+      const reading = await storage.createReading({
+        panelId: id,
+        energyOutput: sensorData.energyOutput,
+        sunlightIntensity: sensorData.sunlightIntensity,
+        temperature: sensorData.temperature,
+        dustLevel: sensorData.dustLevel,
+        tiltAngle: sensorData.tiltAngle,
+        efficiencyPercent: sensorData.efficiencyPercent,
+      });
+
+      res.json(reading);
+    } catch (error) {
+      console.error('Error creating panel reading:', error);
+      res.status(500).json({ error: "Failed to create panel reading" });
+    }
+  });
+
+  // Generate readings for all panels
+  app.post("/api/panels/readings/generate-all", async (req: Request, res: Response) => {
+    try {
+      const panels = await storage.getAllPanels();
+      const weatherData = await fetchWeatherData();
+      const createdReadings = [];
+
+      for (const panel of panels) {
+        const sensorData = sensorSimulator.generateSensorData(panel.id);
+        
+        sensorData.temperature = weatherData.temperature + (Math.random() - 0.5) * 3;
+        sensorData.dustLevel = Math.min(10, sensorData.dustLevel + weatherData.dustFactor * 0.3);
+
+        const reading = await storage.createReading({
+          panelId: panel.id,
+          energyOutput: sensorData.energyOutput,
+          sunlightIntensity: sensorData.sunlightIntensity,
+          temperature: sensorData.temperature,
+          dustLevel: sensorData.dustLevel,
+          tiltAngle: sensorData.tiltAngle,
+          efficiencyPercent: sensorData.efficiencyPercent,
+        });
+
+        createdReadings.push(reading);
+      }
+
+      res.json({ 
+        message: `Generated ${createdReadings.length} readings`,
+        count: createdReadings.length,
+      });
+    } catch (error) {
+      console.error('Error generating all panel readings:', error);
+      res.status(500).json({ error: "Failed to generate panel readings" });
+    }
+  });
+
+  //==============================================
+  // DASHBOARD ROUTES (Farm-wide Overview)
+  //==============================================
+
   app.get("/api/dashboard/stats", async (req: Request, res: Response) => {
     try {
       const weatherData = await fetchWeatherData();
-      const currentReading = simulator.generateReading();
+      const panels = await storage.getPanelsWithCurrentReadings();
       
-      // Adjust sensor readings based on actual weather
-      currentReading.temperature = weatherData.temperature;
-      currentReading.dustLevel = Math.min(10, currentReading.dustLevel + weatherData.dustFactor);
+      // Calculate farm-wide averages
+      const totalEnergyOutput = panels.reduce((sum, p) => 
+        sum + (p.currentReading?.energyOutput || 0), 0);
+      const avgEfficiency = panels.reduce((sum, p) => 
+        sum + (p.currentReading?.efficiencyPercent || 0), 0) / panels.length;
+      const avgHealthScore = panels.reduce((sum, p) => sum + p.healthScore, 0) / panels.length;
+      
+      // Count panels needing maintenance
+      const panelsNeedingMaintenance = panels.filter(p => 
+        p.healthScore < 70 || (p.currentReading?.dustLevel || 0) > 7
+      ).length;
 
-      // Generate alerts
+      const activePanels = panels.filter(p => p.status === 'active').length;
+
+      // Create a farm-wide "reading" for compatibility
+      const farmReading = {
+        id: 'farm-wide',
+        panelId: 'farm-wide',
+        timestamp: new Date(),
+        energyOutput: totalEnergyOutput,
+        sunlightIntensity: panels.reduce((sum, p) => 
+          sum + (p.currentReading?.sunlightIntensity || 0), 0) / panels.length,
+        temperature: weatherData.temperature,
+        dustLevel: panels.reduce((sum, p) => 
+          sum + (p.currentReading?.dustLevel || 0), 0) / panels.length,
+        tiltAngle: 32,
+        efficiencyPercent: avgEfficiency,
+      };
+
+      // Generate alerts for critical panels
       const activeAlerts: any[] = [];
-
-      if (currentReading.efficiencyPercent < 50) {
+      const criticalPanels = panels.filter(p => (p.currentReading?.efficiencyPercent || 100) < 50);
+      if (criticalPanels.length > 0) {
         activeAlerts.push({
           id: "alert-efficiency-critical",
+          panelId: null,
           level: "error",
           type: "efficiency",
-          title: "Critical: Low Panel Efficiency",
-          message: `Current efficiency at ${currentReading.efficiencyPercent.toFixed(1)}%.`,
-          details: "Efficiency has dropped below critical threshold",
+          title: `${criticalPanels.length} Panels with Critical Efficiency`,
+          message: `${criticalPanels.length} panels are operating below 50% efficiency.`,
+          details: "Immediate inspection recommended",
           timestamp: new Date(),
           dismissed: false,
         });
       }
 
-      if (currentReading.dustLevel > 7) {
+      const dustyPanels = panels.filter(p => (p.currentReading?.dustLevel || 0) > 7);
+      if (dustyPanels.length > 0) {
         activeAlerts.push({
           id: "alert-dust-high",
+          panelId: null,
           level: "warning",
           type: "dust",
-          title: "High Dust Accumulation",
-          message: `Dust level at ${currentReading.dustLevel.toFixed(1)}/10.`,
+          title: `${dustyPanels.length} Panels Need Cleaning`,
+          message: `${dustyPanels.length} panels have high dust accumulation.`,
           details: "Schedule cleaning within 24 hours",
           timestamp: new Date(),
           dismissed: false,
@@ -88,9 +231,10 @@ export function registerRoutes(app: Express) {
       }
 
       // Get top recommendations
-      const recommendations = aiEngine.generateRecommendations(currentReading, weatherData);
+      const recommendations = aiEngine.generateRecommendations(farmReading, weatherData);
       const topRecommendations = recommendations.slice(0, 3).map(rec => ({
         id: rec.id,
+        panelId: null,
         timestamp: new Date(),
         title: rec.title,
         description: rec.description,
@@ -100,327 +244,136 @@ export function registerRoutes(app: Express) {
         aiExplanation: rec.aiExplanation,
         implemented: false,
       }));
-      
+
       const stats = {
-        currentReading: {
-          ...currentReading,
-          id: 'current',
-          timestamp: new Date(),
-        },
+        currentReading: farmReading,
         todayAverage: {
-          energyOutput: currentReading.energyOutput * 0.95,
-          efficiency: currentReading.efficiencyPercent * 0.97,
-          sunlightIntensity: currentReading.sunlightIntensity * 0.96,
+          energyOutput: totalEnergyOutput * 0.95,
+          efficiency: avgEfficiency * 0.97,
+          sunlightIntensity: farmReading.sunlightIntensity * 0.96,
         },
         activeAlerts,
         topRecommendations,
+        totalPanels: panels.length,
+        activePanels,
+        panelsNeedingMaintenance,
+        averageHealthScore: avgHealthScore,
       };
 
       res.json(stats);
     } catch (error) {
+      console.error('Error fetching dashboard stats:', error);
       res.status(500).json({ error: "Failed to fetch dashboard stats" });
     }
   });
 
-  // Historical Data (30 data points for graphs)
   app.get("/api/dashboard/history", async (req: Request, res: Response) => {
     try {
-      const weatherData = await fetchWeatherData();
-      const timeRange = parseInt(req.query.range as string) || 24; // hours
-      const readings: SensorReading[] = [];
+      const timeRange = parseInt(req.query.range as string) || 24;
+      const panelId = req.query.panelId as string;
+      
+      if (panelId) {
+        // Get history for a specific panel
+        const readings = await storage.getReadingsByPanel(panelId, timeRange);
+        res.json({ readings });
+      } else {
+        // Get aggregated history for all panels
+        const weatherData = await fetchWeatherData();
+        const readings: SensorReading[] = [];
 
-      for (let i = 0; i < 30; i++) {
-        const reading = simulator.generateReading();
-        const timestamp = new Date(Date.now() - (timeRange * 60 * 60 * 1000 * i) / 30);
-        
-        // Apply weather influence
-        const adjustedReading = {
-          ...reading,
-          id: `reading-${timestamp.getTime()}`,
-          timestamp,
-          temperature: weatherData.temperature + (Math.random() - 0.5) * 5,
-          dustLevel: Math.min(10, reading.dustLevel + weatherData.dustFactor * (Math.random() * 0.5)),
-        };
-        
-        readings.push(adjustedReading);
+        // Generate simulated historical data (simplified)
+        for (let i = 0; i < 30; i++) {
+          const timestamp = new Date(Date.now() - (timeRange * 60 * 60 * 1000 * i) / 30);
+          const sensorData = sensorSimulator.generateSensorData();
+          
+          readings.push({
+            id: `reading-${timestamp.getTime()}`,
+            panelId: 'farm-average',
+            timestamp,
+            energyOutput: sensorData.energyOutput * 200, // Scale for 200 panels
+            sunlightIntensity: sensorData.sunlightIntensity,
+            temperature: weatherData.temperature + (Math.random() - 0.5) * 5,
+            dustLevel: Math.min(10, sensorData.dustLevel + weatherData.dustFactor * 0.5),
+            tiltAngle: 32,
+            efficiencyPercent: sensorData.efficiencyPercent,
+          });
+        }
+
+        res.json({ readings: readings.reverse() });
       }
-
-      res.json({ readings: readings.reverse() });
     } catch (error) {
+      console.error('Error fetching historical data:', error);
       res.status(500).json({ error: "Failed to fetch historical data" });
     }
   });
 
-  // Predictions with Weather-Enhanced AI
+  //==============================================
+  // PREDICTIONS & ANALYTICS
+  //==============================================
+
   app.get("/api/predictions/forecast", async (req: Request, res: Response) => {
     try {
+      const panelId = req.query.panelId as string;
       const weatherData = await fetchWeatherData();
-      const currentReading = simulator.generateReading();
-      currentReading.temperature = weatherData.temperature;
-      currentReading.dustLevel = Math.min(10, currentReading.dustLevel + weatherData.dustFactor);
       
-      const predictions = aiEngine.generatePredictions(currentReading, weatherData);
-      res.json(predictions);
+      if (panelId) {
+        // Get forecast for a specific panel
+        const latestReading = await storage.getLatestReadingByPanel(panelId);
+        if (!latestReading) {
+          return res.status(404).json({ error: "No readings found for panel" });
+        }
+        
+        const predictions = aiEngine.generatePredictions(latestReading, weatherData);
+        res.json(predictions);
+      } else {
+        // Get farm-wide forecast
+        const panels = await storage.getPanelsWithCurrentReadings();
+        const avgEfficiency = panels.reduce((sum, p) => 
+          sum + (p.currentReading?.efficiencyPercent || 0), 0) / panels.length;
+        
+        const farmReading = {
+          efficiencyPercent: avgEfficiency,
+          dustLevel: panels.reduce((sum, p) => 
+            sum + (p.currentReading?.dustLevel || 0), 0) / panels.length,
+          temperature: weatherData.temperature,
+        };
+        
+        const predictions = aiEngine.generatePredictions(farmReading, weatherData);
+        res.json(predictions);
+      }
     } catch (error) {
+      console.error('Error generating predictions:', error);
       res.status(500).json({ error: "Failed to generate predictions" });
     }
   });
 
-  // Smart Recommendations with Priority Scoring
-  app.get("/api/recommendations", async (req: Request, res: Response) => {
-    try {
-      const weatherData = await fetchWeatherData();
-      const currentReading = simulator.generateReading();
-      currentReading.temperature = weatherData.temperature;
-      currentReading.dustLevel = Math.min(10, currentReading.dustLevel + weatherData.dustFactor);
-      
-      const recommendations = aiEngine.generateRecommendations(currentReading, weatherData);
-      
-      // Get implemented status from storage
-      const implementedIds = storage.getImplementedRecommendations();
-      const enrichedRecommendations = recommendations.map(rec => ({
-        id: rec.id,
-        timestamp: new Date(),
-        title: rec.title,
-        description: rec.description,
-        type: rec.type,
-        urgency: rec.urgency,
-        impactScore: rec.impactScore,
-        aiExplanation: rec.aiExplanation,
-        implemented: implementedIds.has(rec.id)
-      }));
-
-      res.json({ recommendations: enrichedRecommendations });
-    } catch (error) {
-      res.status(500).json({ error: "Failed to fetch recommendations" });
-    }
-  });
-
-  // Mark Recommendation as Implemented
-  app.patch("/api/recommendations/:id/implement", (req: Request, res: Response) => {
-    try {
-      const id = req.params.id;
-      storage.markRecommendationImplemented(id);
-      res.json({ success: true, message: "Recommendation marked as implemented" });
-    } catch (error) {
-      res.status(500).json({ error: "Failed to implement recommendation" });
-    }
-  });
-
-  // Alerts System
-  app.get("/api/alerts", async (req: Request, res: Response) => {
-    try {
-      const weatherData = await fetchWeatherData();
-      const currentReading = simulator.generateReading();
-      currentReading.temperature = weatherData.temperature;
-      currentReading.dustLevel = Math.min(10, currentReading.dustLevel + weatherData.dustFactor);
-      
-      const alerts: Alert[] = [];
-
-      // Critical efficiency alert
-      if (currentReading.efficiencyPercent < 50) {
-        alerts.push({
-          id: "alert-efficiency-critical",
-          level: "error",
-          type: "efficiency",
-          title: "Critical: Low Panel Efficiency",
-          message: `Current efficiency at ${currentReading.efficiencyPercent.toFixed(1)}%. Immediate cleaning recommended.`,
-          details: "Efficiency has dropped below critical threshold",
-          timestamp: new Date(),
-          dismissed: false,
-        });
-      }
-
-      // High dust accumulation
-      if (currentReading.dustLevel > 7) {
-        alerts.push({
-          id: "alert-dust-high",
-          level: "warning",
-          type: "dust",
-          title: "High Dust Accumulation Detected",
-          message: `Dust level at ${currentReading.dustLevel.toFixed(1)}/10. Schedule cleaning within 24 hours.`,
-          details: "Dust accumulation is affecting panel performance",
-          timestamp: new Date(),
-          dismissed: false,
-        });
-      }
-
-      // Weather-based alert
-      if (weatherData.dustFactor > 3) {
-        alerts.push({
-          id: "alert-weather-dust",
-          level: "warning",
-          type: "weather",
-          title: "Weather Alert: High Dust Risk",
-          message: `Current weather conditions indicate high dust accumulation risk. Wind speed: ${weatherData.windSpeed.toFixed(1)} m/s`,
-          details: "Weather patterns suggest increased dust accumulation",
-          timestamp: new Date(),
-          dismissed: false,
-        });
-      }
-
-      // Temperature warning
-      if (currentReading.temperature > 45) {
-        alerts.push({
-          id: "alert-temp-high",
-          level: "warning",
-          type: "temperature",
-          title: "High Temperature Warning",
-          message: `Panel temperature at ${currentReading.temperature.toFixed(1)}°C. May affect efficiency.`,
-          details: "High temperature may reduce panel efficiency",
-          timestamp: new Date(),
-          dismissed: false,
-        });
-      }
-
-      res.json({ alerts });
-    } catch (error) {
-      res.status(500).json({ error: "Failed to fetch alerts" });
-    }
-  });
-
-  // Latest Sensor Reading
-  app.get("/api/sensors/latest", async (req: Request, res: Response) => {
-    try {
-      const weatherData = await fetchWeatherData();
-      const currentReading = simulator.generateReading();
-      currentReading.temperature = weatherData.temperature;
-      currentReading.dustLevel = Math.min(10, currentReading.dustLevel + weatherData.dustFactor);
-      
-      res.json({
-        ...currentReading,
-        id: 'latest',
-        timestamp: new Date(),
-      });
-    } catch (error) {
-      res.status(500).json({ error: "Failed to fetch latest sensor reading" });
-    }
-  });
-
-  // System Health Check
-  app.get("/api/system-health", (req: Request, res: Response) => {
-    try {
-      const health = {
-        sensors: {
-          energyMeter: { status: "online", lastUpdate: new Date().toISOString() },
-          irradianceSensor: { status: "online", lastUpdate: new Date().toISOString() },
-          temperatureSensor: { status: "online", lastUpdate: new Date().toISOString() },
-          dustSensor: { status: Math.random() > 0.1 ? "online" : "offline", lastUpdate: new Date().toISOString() },
-          tiltSensor: { status: "online", lastUpdate: new Date().toISOString() },
-          weatherAPI: { status: "online", lastUpdate: new Date().toISOString() },
-        },
-        systemUptime: Math.floor(Math.random() * 720) + 1, // hours
-        dataQuality: 95 + Math.random() * 5, // percentage
-      };
-
-      res.json(health);
-    } catch (error) {
-      res.status(500).json({ error: "Failed to fetch system health" });
-    }
-  });
-
-  // Generate PDF Report
-  app.get("/api/reports/generate", async (req: Request, res: Response) => {
-    try {
-      const weatherData = await fetchWeatherData();
-      const currentReading = simulator.generateReading();
-      currentReading.temperature = weatherData.temperature;
-      currentReading.dustLevel = Math.min(10, currentReading.dustLevel + weatherData.dustFactor);
-
-      const predictions = aiEngine.generatePredictions(currentReading, weatherData);
-      const recommendations = aiEngine.generateRecommendations(currentReading, weatherData);
-      
-      const historicalData: SensorReading[] = [];
-      for (let i = 0; i < 30; i++) {
-        const reading = simulator.generateReading();
-        const timestamp = new Date(Date.now() - (24 * 60 * 60 * 1000 * i) / 30);
-        historicalData.push({
-          ...reading,
-          id: `reading-${i}`,
-          timestamp,
-        });
-      }
-
-      // Cost analysis
-      const avgEnergyOutput = 250;
-      const currentOutput = currentReading.energyOutput;
-      const costPerUnit = 8;
-      const hoursPerDay = 8;
-      const daysPerMonth = 30;
-      
-      const potentialMonthlyGeneration = (avgEnergyOutput * hoursPerDay * daysPerMonth) / 1000;
-      const actualMonthlyGeneration = (currentOutput * hoursPerDay * daysPerMonth) / 1000;
-      const monthlyLoss = (potentialMonthlyGeneration - actualMonthlyGeneration) * costPerUnit;
-      
-      const cleaningCost = 500;
-      const cleaningsPerMonth = Math.ceil(currentReading.dustLevel / 3);
-      const totalCleaningCost = cleaningCost * cleaningsPerMonth;
-      const netSavings = monthlyLoss - totalCleaningCost;
-
-      const costAnalysis = {
-        monthlyAnalysis: {
-          potentialRevenue: potentialMonthlyGeneration * costPerUnit,
-          actualRevenue: actualMonthlyGeneration * costPerUnit,
-          energyLoss: monthlyLoss,
-          cleaningCost: totalCleaningCost,
-          netSavings: Math.max(0, netSavings),
-          roi: netSavings > 0 ? ((netSavings / totalCleaningCost) * 100).toFixed(1) : "0"
-        },
-        recommendations: {
-          optimalCleaningFrequency: cleaningsPerMonth,
-          estimatedAnnualSavings: netSavings * 12
-        }
-      };
-
-      const reportData = {
-        currentReading: {
-          ...currentReading,
-          id: 'current-reading',
-          timestamp: new Date(),
-        },
-        recommendations: recommendations.map(rec => ({
-          id: rec.id,
-          timestamp: new Date(),
-          type: rec.type,
-          title: rec.title,
-          description: rec.description,
-          urgency: rec.urgency,
-          impactScore: rec.impactScore,
-          aiExplanation: rec.aiExplanation,
-          implemented: false,
-        })),
-        predictions,
-        historicalData,
-        costAnalysis,
-        weatherData
-      };
-
-      const pdfBuffer = await pdfGenerator.generateReport(reportData);
-
-      res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', `attachment; filename=solar-report-${Date.now()}.pdf`);
-      res.send(pdfBuffer);
-    } catch (error) {
-      console.error('PDF generation error:', error);
-      res.status(500).json({ error: "Failed to generate PDF report" });
-    }
-  });
-
-  // Analytics Data - Predictions and Performance Trends
   app.get("/api/analytics", async (req: Request, res: Response) => {
     try {
       const weatherData = await fetchWeatherData();
-      const currentReading = simulator.generateReading();
-      currentReading.temperature = weatherData.temperature;
-      currentReading.dustLevel = Math.min(10, currentReading.dustLevel + weatherData.dustFactor);
+      const panels = await storage.getPanelsWithCurrentReadings();
+      
+      const avgEfficiency = panels.reduce((sum, p) => 
+        sum + (p.currentReading?.efficiencyPercent || 0), 0) / panels.length;
+      
+      const farmReading = {
+        efficiencyPercent: avgEfficiency,
+        dustLevel: panels.reduce((sum, p) => 
+          sum + (p.currentReading?.dustLevel || 0), 0) / panels.length,
+        temperature: weatherData.temperature,
+        energyOutput: panels.reduce((sum, p) => 
+          sum + (p.currentReading?.energyOutput || 0), 0),
+        sunlightIntensity: panels.reduce((sum, p) => 
+          sum + (p.currentReading?.sunlightIntensity || 0), 0) / panels.length,
+      };
 
       // Generate 7-day predictions
       const predictions = [];
       for (let i = 0; i < 7; i++) {
-        const prediction = aiEngine.generatePredictions(currentReading, weatherData);
+        const prediction = aiEngine.generatePredictions(farmReading, weatherData);
         predictions.push({
           ...prediction,
           id: `pred-${i}-${Date.now()}`,
+          panelId: null,
           predictedDate: new Date(Date.now() + i * 24 * 60 * 60 * 1000),
         });
       }
@@ -444,32 +397,297 @@ export function registerRoutes(app: Express) {
         degradationRiskSummary,
       });
     } catch (error) {
+      console.error('Error fetching analytics:', error);
       res.status(500).json({ error: "Failed to fetch analytics data" });
     }
   });
 
-  // Cost-Benefit Analysis - NEW FEATURE
+  //==============================================
+  // RECOMMENDATIONS
+  //==============================================
+
+  app.get("/api/recommendations", async (req: Request, res: Response) => {
+    try {
+      const panelId = req.query.panelId as string;
+      const weatherData = await fetchWeatherData();
+      
+      if (panelId) {
+        // Get recommendations for a specific panel
+        const latestReading = await storage.getLatestReadingByPanel(panelId);
+        if (!latestReading) {
+          return res.status(404).json({ recommendations: [] });
+        }
+        
+        const recommendations = aiEngine.generateRecommendations(latestReading, weatherData);
+        const implementedIds = storage.getImplementedRecommendations();
+        
+        const enrichedRecommendations = recommendations.map(rec => ({
+          id: rec.id,
+          panelId,
+          timestamp: new Date(),
+          title: rec.title,
+          description: rec.description,
+          type: rec.type,
+          urgency: rec.urgency,
+          impactScore: rec.impactScore,
+          aiExplanation: rec.aiExplanation,
+          implemented: implementedIds.has(rec.id)
+        }));
+
+        res.json({ recommendations: enrichedRecommendations });
+      } else {
+        // Get farm-wide recommendations
+        const panels = await storage.getPanelsWithCurrentReadings();
+        const farmReading = {
+          dustLevel: panels.reduce((sum, p) => 
+            sum + (p.currentReading?.dustLevel || 0), 0) / panels.length,
+          temperature: weatherData.temperature,
+          tiltAngle: 32,
+          efficiencyPercent: panels.reduce((sum, p) => 
+            sum + (p.currentReading?.efficiencyPercent || 0), 0) / panels.length,
+          sunlightIntensity: panels.reduce((sum, p) => 
+            sum + (p.currentReading?.sunlightIntensity || 0), 0) / panels.length,
+        };
+        
+        const recommendations = aiEngine.generateRecommendations(farmReading, weatherData);
+        const implementedIds = storage.getImplementedRecommendations();
+        
+        const enrichedRecommendations = recommendations.map(rec => ({
+          id: rec.id,
+          panelId: null,
+          timestamp: new Date(),
+          title: rec.title,
+          description: rec.description,
+          type: rec.type,
+          urgency: rec.urgency,
+          impactScore: rec.impactScore,
+          aiExplanation: rec.aiExplanation,
+          implemented: implementedIds.has(rec.id)
+        }));
+
+        res.json({ recommendations: enrichedRecommendations });
+      }
+    } catch (error) {
+      console.error('Error fetching recommendations:', error);
+      res.status(500).json({ error: "Failed to fetch recommendations" });
+    }
+  });
+
+  app.patch("/api/recommendations/:id/implement", (req: Request, res: Response) => {
+    try {
+      const id = req.params.id;
+      storage.markRecommendationImplemented(id);
+      res.json({ success: true, message: "Recommendation marked as implemented" });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to implement recommendation" });
+    }
+  });
+
+  //==============================================
+  // ALERTS
+  //==============================================
+
+  app.get("/api/alerts", async (req: Request, res: Response) => {
+    try {
+      const panelId = req.query.panelId as string;
+      const weatherData = await fetchWeatherData();
+      const panels = await storage.getPanelsWithCurrentReadings();
+      
+      const alerts: Alert[] = [];
+
+      if (panelId) {
+        // Get alerts for a specific panel
+        const panel = panels.find(p => p.id === panelId);
+        if (panel && panel.currentReading) {
+          if (panel.currentReading.efficiencyPercent < 50) {
+            alerts.push({
+              id: `alert-efficiency-${panelId}`,
+              panelId,
+              level: "error",
+              type: "efficiency",
+              title: "Critical: Low Panel Efficiency",
+              message: `Panel ${panel.panelNumber} efficiency at ${panel.currentReading.efficiencyPercent.toFixed(1)}%.`,
+              details: "Immediate inspection recommended",
+              timestamp: new Date(),
+              dismissed: false,
+            });
+          }
+
+          if (panel.currentReading.dustLevel > 7) {
+            alerts.push({
+              id: `alert-dust-${panelId}`,
+              panelId,
+              level: "warning",
+              type: "dust",
+              title: "High Dust Accumulation",
+              message: `Panel ${panel.panelNumber} dust level at ${panel.currentReading.dustLevel.toFixed(1)}/10.`,
+              details: "Schedule cleaning within 24 hours",
+              timestamp: new Date(),
+              dismissed: false,
+            });
+          }
+
+          if (panel.currentReading.temperature > 40) {
+            alerts.push({
+              id: `alert-temp-${panelId}`,
+              panelId,
+              level: "warning",
+              type: "temperature",
+              title: "High Temperature",
+              message: `Panel ${panel.panelNumber} temperature at ${panel.currentReading.temperature.toFixed(1)}°C.`,
+              details: "Consider cooling or ventilation",
+              timestamp: new Date(),
+              dismissed: false,
+            });
+          }
+        }
+      } else {
+        // Get farm-wide alerts
+        const criticalPanels = panels.filter(p => (p.currentReading?.efficiencyPercent || 100) < 50);
+        if (criticalPanels.length > 0) {
+          alerts.push({
+            id: "alert-efficiency-critical",
+            panelId: null,
+            level: "error",
+            type: "efficiency",
+            title: `${criticalPanels.length} Panels with Critical Efficiency`,
+            message: `${criticalPanels.length} panels are operating below 50% efficiency.`,
+            details: `Panels: ${criticalPanels.slice(0, 5).map(p => p.panelNumber).join(', ')}${criticalPanels.length > 5 ? '...' : ''}`,
+            timestamp: new Date(),
+            dismissed: false,
+          });
+        }
+
+        const dustyPanels = panels.filter(p => (p.currentReading?.dustLevel || 0) > 7);
+        if (dustyPanels.length > 0) {
+          alerts.push({
+            id: "alert-dust-high",
+            panelId: null,
+            level: "warning",
+            type: "dust",
+            title: `${dustyPanels.length} Panels Need Cleaning`,
+            message: `${dustyPanels.length} panels have high dust accumulation.`,
+            details: `Panels: ${dustyPanels.slice(0, 5).map(p => p.panelNumber).join(', ')}${dustyPanels.length > 5 ? '...' : ''}`,
+            timestamp: new Date(),
+            dismissed: false,
+          });
+        }
+
+        const hotPanels = panels.filter(p => (p.currentReading?.temperature || 0) > 40);
+        if (hotPanels.length > 0) {
+          alerts.push({
+            id: "alert-temperature-high",
+            panelId: null,
+            level: "warning",
+            type: "temperature",
+            title: `${hotPanels.length} Panels Running Hot`,
+            message: `${hotPanels.length} panels are operating above 40°C.`,
+            details: `Panels: ${hotPanels.slice(0, 5).map(p => p.panelNumber).join(', ')}${hotPanels.length > 5 ? '...' : ''}`,
+            timestamp: new Date(),
+            dismissed: false,
+          });
+        }
+      }
+
+      res.json({ alerts });
+    } catch (error) {
+      console.error('Error fetching alerts:', error);
+      res.status(500).json({ error: "Failed to fetch alerts" });
+    }
+  });
+
+  //==============================================
+  // SENSORS
+  //==============================================
+
+  app.get("/api/sensors/latest", async (req: Request, res: Response) => {
+    try {
+      const panelId = req.query.panelId as string;
+      const weatherData = await fetchWeatherData();
+      
+      if (panelId) {
+        const latestReading = await storage.getLatestReadingByPanel(panelId);
+        if (!latestReading) {
+          return res.status(404).json({ error: "No readings found for panel" });
+        }
+        res.json(latestReading);
+      } else {
+        // Get farm-wide average
+        const panels = await storage.getPanelsWithCurrentReadings();
+        const farmReading = {
+          id: 'farm-average',
+          panelId: 'farm-average',
+          timestamp: new Date(),
+          energyOutput: panels.reduce((sum, p) => 
+            sum + (p.currentReading?.energyOutput || 0), 0),
+          sunlightIntensity: panels.reduce((sum, p) => 
+            sum + (p.currentReading?.sunlightIntensity || 0), 0) / panels.length,
+          temperature: weatherData.temperature,
+          dustLevel: panels.reduce((sum, p) => 
+            sum + (p.currentReading?.dustLevel || 0), 0) / panels.length,
+          tiltAngle: 32,
+          efficiencyPercent: panels.reduce((sum, p) => 
+            sum + (p.currentReading?.efficiencyPercent || 0), 0) / panels.length,
+        };
+        res.json(farmReading);
+      }
+    } catch (error) {
+      console.error('Error fetching latest sensor data:', error);
+      res.status(500).json({ error: "Failed to fetch latest sensor reading" });
+    }
+  });
+
+  //==============================================
+  // SYSTEM HEALTH
+  //==============================================
+
+  app.get("/api/system-health", (req: Request, res: Response) => {
+    try {
+      const health = {
+        sensors: {
+          energyMeter: { status: "online", lastUpdate: new Date().toISOString() },
+          irradianceSensor: { status: "online", lastUpdate: new Date().toISOString() },
+          temperatureSensor: { status: "online", lastUpdate: new Date().toISOString() },
+          dustSensor: { status: Math.random() > 0.1 ? "online" : "offline", lastUpdate: new Date().toISOString() },
+          tiltSensor: { status: "online", lastUpdate: new Date().toISOString() },
+          weatherAPI: { status: "online", lastUpdate: new Date().toISOString() },
+        },
+        systemUptime: Math.floor(Math.random() * 720) + 1,
+        dataQuality: 95 + Math.random() * 5,
+      };
+
+      res.json(health);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch system health" });
+    }
+  });
+
+  //==============================================
+  // COST-BENEFIT ANALYSIS
+  //==============================================
+
   app.get("/api/analytics/cost-benefit", async (req: Request, res: Response) => {
     try {
       const weatherData = await fetchWeatherData();
-      const currentReading = simulator.generateReading();
+      const panels = await storage.getPanelsWithCurrentReadings();
       
-      // Calculate monthly savings
-      const avgEnergyOutput = 250; // watts average
-      const currentOutput = currentReading.energyOutput;
-      const lossPercentage = ((avgEnergyOutput - currentOutput) / avgEnergyOutput) * 100;
+      const totalCurrentOutput = panels.reduce((sum, p) => 
+        sum + (p.currentReading?.energyOutput || 0), 0);
+      const avgEnergyOutput = 250; // watts average per panel
+      const totalPotentialOutput = avgEnergyOutput * panels.length;
       
-      const costPerUnit = 8; // ₹8 per kWh (India average)
-      const hoursPerDay = 8; // sunlight hours
+      const costPerUnit = 8; // ₹8 per kWh
+      const hoursPerDay = 8;
       const daysPerMonth = 30;
       
-      const potentialMonthlyGeneration = (avgEnergyOutput * hoursPerDay * daysPerMonth) / 1000; // kWh
-      const actualMonthlyGeneration = (currentOutput * hoursPerDay * daysPerMonth) / 1000;
+      const potentialMonthlyGeneration = (totalPotentialOutput * hoursPerDay * daysPerMonth) / 1000;
+      const actualMonthlyGeneration = (totalCurrentOutput * hoursPerDay * daysPerMonth) / 1000;
       const monthlyLoss = (potentialMonthlyGeneration - actualMonthlyGeneration) * costPerUnit;
       
-      const cleaningCost = 500; // ₹500 per cleaning
-      const cleaningsPerMonth = Math.ceil(currentReading.dustLevel / 3);
-      const totalCleaningCost = cleaningCost * cleaningsPerMonth;
+      // Calculate cleaning cost based on panels needing cleaning
+      const panelsNeedingCleaning = panels.filter(p => (p.currentReading?.dustLevel || 0) > 5).length;
+      const cleaningCostPerPanel = 50; // ₹50 per panel
+      const totalCleaningCost = panelsNeedingCleaning * cleaningCostPerPanel;
       
       const netSavings = monthlyLoss - totalCleaningCost;
 
@@ -483,12 +701,160 @@ export function registerRoutes(app: Express) {
           roi: netSavings > 0 ? ((netSavings / totalCleaningCost) * 100).toFixed(1) : "0"
         },
         recommendations: {
-          optimalCleaningFrequency: cleaningsPerMonth,
-          estimatedAnnualSavings: netSavings * 12
+          optimalCleaningFrequency: Math.ceil(panelsNeedingCleaning / panels.length * 4), // times per month
+          estimatedAnnualSavings: netSavings * 12,
+          panelsNeedingCleaning,
         }
       });
     } catch (error) {
+      console.error('Error calculating cost-benefit:', error);
       res.status(500).json({ error: "Failed to calculate cost-benefit analysis" });
+    }
+  });
+
+  //==============================================
+  // PDF REPORT GENERATION
+  //==============================================
+
+  app.get("/api/reports/generate", async (req: Request, res: Response) => {
+    try {
+      const weatherData = await fetchWeatherData();
+      const panels = await storage.getPanelsWithCurrentReadings();
+      
+      // Use farm-wide averages for the report
+      const farmReading: SensorReading = {
+        id: 'farm-wide',
+        panelId: 'farm-wide',
+        timestamp: new Date(),
+        energyOutput: panels.reduce((sum, p) => 
+          sum + (p.currentReading?.energyOutput || 0), 0),
+        sunlightIntensity: panels.reduce((sum, p) => 
+          sum + (p.currentReading?.sunlightIntensity || 0), 0) / panels.length,
+        temperature: weatherData.temperature,
+        dustLevel: panels.reduce((sum, p) => 
+          sum + (p.currentReading?.dustLevel || 0), 0) / panels.length,
+        tiltAngle: 32,
+        efficiencyPercent: panels.reduce((sum, p) => 
+          sum + (p.currentReading?.efficiencyPercent || 0), 0) / panels.length,
+      };
+
+      const predictions = aiEngine.generatePredictions(farmReading, weatherData);
+      const recommendations = aiEngine.generateRecommendations(farmReading, weatherData);
+      
+      // Add panel-specific recommendations for high-priority panels
+      const criticalPanels = panels
+        .filter(p => p.healthScore < 70 || (p.currentReading?.efficiencyPercent || 100) < 60)
+        .sort((a, b) => a.healthScore - b.healthScore)
+        .slice(0, 10);
+
+      const panelRecommendations = criticalPanels.map(p => ({
+        id: `rec-panel-${p.id}`,
+        panelId: p.id,
+        timestamp: new Date(),
+        type: 'maintenance' as const,
+        title: `Panel ${p.panelNumber} Needs Attention`,
+        description: `Health Score: ${p.healthScore.toFixed(0)}%. Efficiency: ${(p.currentReading?.efficiencyPercent || 0).toFixed(1)}%. Located at ${p.location}.`,
+        urgency: p.healthScore < 50 ? 'high' as const : 'medium' as const,
+        impactScore: 100 - p.healthScore,
+        aiExplanation: `Panel ${p.panelNumber} is underperforming based on health metrics.`,
+        implemented: false,
+      }));
+
+      const allRecommendations = [
+        ...recommendations.map(rec => ({
+          id: rec.id,
+          panelId: null,
+          timestamp: new Date(),
+          type: rec.type,
+          title: rec.title,
+          description: rec.description,
+          urgency: rec.urgency,
+          impactScore: rec.impactScore,
+          aiExplanation: rec.aiExplanation,
+          implemented: false,
+        })),
+        ...panelRecommendations,
+      ].sort((a, b) => {
+        const urgencyOrder = { high: 3, medium: 2, low: 1 };
+        const urgencyDiff = urgencyOrder[b.urgency] - urgencyOrder[a.urgency];
+        if (urgencyDiff !== 0) return urgencyDiff;
+        return b.impactScore - a.impactScore;
+      });
+
+      // Historical data (simplified for performance)
+      const historicalData: SensorReading[] = [];
+      for (let i = 0; i < 30; i++) {
+        const timestamp = new Date(Date.now() - (24 * 60 * 60 * 1000 * i) / 30);
+        historicalData.push({
+          id: `reading-${i}`,
+          panelId: 'farm-wide',
+          timestamp,
+          ...sensorSimulator.generateSensorData(),
+        });
+      }
+
+      // Cost analysis
+      const totalCurrentOutput = panels.reduce((sum, p) => 
+        sum + (p.currentReading?.energyOutput || 0), 0);
+      const avgEnergyOutput = 250 * panels.length;
+      const costPerUnit = 8;
+      const hoursPerDay = 8;
+      const daysPerMonth = 30;
+      
+      const potentialMonthlyGeneration = (avgEnergyOutput * hoursPerDay * daysPerMonth) / 1000;
+      const actualMonthlyGeneration = (totalCurrentOutput * hoursPerDay * daysPerMonth) / 1000;
+      const monthlyLoss = (potentialMonthlyGeneration - actualMonthlyGeneration) * costPerUnit;
+      
+      const panelsNeedingCleaning = panels.filter(p => (p.currentReading?.dustLevel || 0) > 5).length;
+      const cleaningCostPerPanel = 50;
+      const totalCleaningCost = panelsNeedingCleaning * cleaningCostPerPanel;
+      const netSavings = monthlyLoss - totalCleaningCost;
+
+      const costAnalysis = {
+        monthlyAnalysis: {
+          potentialRevenue: potentialMonthlyGeneration * costPerUnit,
+          actualRevenue: actualMonthlyGeneration * costPerUnit,
+          energyLoss: monthlyLoss,
+          cleaningCost: totalCleaningCost,
+          netSavings: Math.max(0, netSavings),
+          roi: netSavings > 0 ? ((netSavings / totalCleaningCost) * 100).toFixed(1) : "0"
+        },
+        recommendations: {
+          optimalCleaningFrequency: Math.ceil(panelsNeedingCleaning / panels.length * 4),
+          estimatedAnnualSavings: netSavings * 12
+        }
+      };
+
+      const reportData = {
+        currentReading: farmReading,
+        recommendations: allRecommendations.slice(0, 10),
+        predictions: {
+          ...predictions,
+          forecast: Array.from({ length: 7 }, (_, i) => ({
+            date: new Date(Date.now() + (i + 1) * 24 * 60 * 60 * 1000),
+            efficiency: predictions.predictedEfficiency - i * 0.5,
+            confidence: predictions.confidenceScore * (1 - i * 0.05),
+          })),
+          degradationRisk: predictions.degradationRisk,
+          nextCleaningDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+          estimatedRecovery: 15,
+        },
+        historicalData,
+        costAnalysis,
+        weatherData: {
+          ...weatherData,
+          condition: weatherData.condition || 'Clear',
+        }
+      };
+
+      const pdfBuffer = await pdfGenerator.generateReport(reportData);
+
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename=solar-farm-report-${Date.now()}.pdf`);
+      res.send(pdfBuffer);
+    } catch (error) {
+      console.error('PDF generation error:', error);
+      res.status(500).json({ error: "Failed to generate PDF report" });
     }
   });
 }
