@@ -73,8 +73,8 @@ export default function PanelDetailPage() {
     );
   }
 
-  const panel = panelData.panel;
-  const latestReading = panelData.latestReading;
+  const panel = panelData;
+  const latestReading = panelData.currentReading;
   const recentReadings = panelData.recentReadings || [];
   const recommendations = recommendationsData?.recommendations || [];
 
