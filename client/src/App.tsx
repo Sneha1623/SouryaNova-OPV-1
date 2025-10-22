@@ -14,12 +14,16 @@ import SystemHealthPage from "@/pages/system-health";
 import Settings from "@/pages/settings";
 import CostAnalysis from "@/pages/cost-analysis";
 import Reports from "@/pages/reports";
+import PanelsPage from "@/pages/panels";
+import PanelDetailPage from "@/pages/panel-detail";
 import NotFound from "@/pages/not-found";
 
 function Router() {
   return (
     <Switch>
       <Route path="/" component={Dashboard} />
+      <Route path="/panels" component={PanelsPage} />
+      <Route path="/panels/:id" component={PanelDetailPage} />
       <Route path="/analytics" component={Analytics} />
       <Route path="/recommendations" component={Recommendations} />
       <Route path="/system-health" component={SystemHealthPage} />
@@ -50,7 +54,7 @@ function App() {
                   <ThemeToggle />
                 </header>
                 <main className="flex-1 overflow-auto">
-                  <div className="container mx-auto p-6 max-w-screen-2xl">
+                  <div className="container mx-auto max-w-screen-2xl">
                     <Router />
                   </div>
                 </main>

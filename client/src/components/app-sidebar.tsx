@@ -1,4 +1,4 @@
-import { Home, TrendingUp, Lightbulb, Activity, Settings, BarChart3 } from "lucide-react";
+import { Home, TrendingUp, Lightbulb, Activity, Settings, BarChart3, Grid3x3, FileText } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import {
   Sidebar,
@@ -19,6 +19,12 @@ const menuItems = [
     url: "/",
     icon: Home,
     testId: "link-dashboard",
+  },
+  {
+    title: "Solar Panels",
+    url: "/panels",
+    icon: Grid3x3,
+    testId: "link-panels",
   },
   {
     title: "Analytics",
@@ -42,11 +48,13 @@ const menuItems = [
     title: "Cost Analysis",
     url: "/cost-analysis",
     icon: BarChart3,
+    testId: "link-cost-analysis",
   },
   {
     title: "Reports",
     url: "/reports",
-    icon: TrendingUp,
+    icon: FileText,
+    testId: "link-reports",
   },
 ];
 

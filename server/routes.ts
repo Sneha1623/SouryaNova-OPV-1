@@ -47,6 +47,54 @@ async function fetchWeatherData(lat: number = 28.6139, lon: number = 77.2090) {
 
 export function registerRoutes(app: Express) {
   //==============================================
+  // INITIALIZATION ROUTE
+  //==============================================
+
+  // Initialize 200 panels if they don't exist
+  app.post("/api/init/panels", async (req: Request, res: Response) => {
+    try {
+      const existingPanels = await storage.getAllPanels();
+      
+      if (existingPanels.length >= 200) {
+        return res.json({ 
+          message: "Panels already initialized",
+          count: existingPanels.length 
+        });
+      }
+
+      // Create 200 panels
+      for (let i = 1; i <= 200; i++) {
+        // Determine location based on grid layout (20x10 grid)
+        const row = Math.ceil(i / 20);
+        const col = ((i - 1) % 20) + 1;
+        const location = `Row ${String(row).padStart(2, '0')}, Col ${String(col).padStart(2, '0')}`;
+        
+        // Determine status (most active, some in maintenance)
+        let status: 'active' | 'maintenance' | 'offline' | 'damaged' = 'active';
+        const rand = Math.random();
+        if (rand < 0.05) status = 'maintenance';
+        else if (rand < 0.07) status = 'offline';
+        else if (rand < 0.08) status = 'damaged';
+
+        await storage.createPanel({
+          panelNumber: i,
+          location,
+          status,
+          installedAt: new Date(Date.now() - Math.random() * 365 * 24 * 60 * 60 * 1000), // Random date within last year
+        });
+      }
+
+      res.json({ 
+        message: "Successfully initialized 200 panels",
+        count: 200 
+      });
+    } catch (error) {
+      console.error('Error initializing panels:', error);
+      res.status(500).json({ error: "Failed to initialize panels" });
+    }
+  });
+
+  //==============================================
   // PANEL MANAGEMENT ROUTES
   //==============================================
 
