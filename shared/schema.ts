@@ -3,9 +3,22 @@ import { pgTable, text, varchar, real, timestamp, integer, boolean } from "drizz
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
-// Sensor Reading Schema - Real-time IoT data
+// Solar Panel Schema - Individual panel information
+export const panels = pgTable("panels", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  panelNumber: integer("panel_number").notNull().unique(), // 1-200
+  location: text("location").notNull(), // e.g., "Row 1, Col 5" or "A-12"
+  installDate: timestamp("install_date").notNull().defaultNow(),
+  healthScore: real("health_score").notNull().default(100), // 0-100
+  status: text("status").notNull().default('active'), // 'active' | 'maintenance' | 'offline' | 'damaged'
+  lastMaintenance: timestamp("last_maintenance"),
+  notes: text("notes"),
+});
+
+// Sensor Reading Schema - Real-time IoT data per panel
 export const sensorReadings = pgTable("sensor_readings", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  panelId: varchar("panel_id").notNull(), // Foreign key to panels
   timestamp: timestamp("timestamp").notNull().defaultNow(),
   energyOutput: real("energy_output").notNull(), // in Watts
   sunlightIntensity: real("sunlight_intensity").notNull(), // in W/m²
@@ -15,9 +28,10 @@ export const sensorReadings = pgTable("sensor_readings", {
   efficiencyPercent: real("efficiency_percent").notNull(), // calculated efficiency %
 });
 
-// AI Prediction Schema - Forecasted performance
+// AI Prediction Schema - Forecasted performance per panel
 export const predictions = pgTable("predictions", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  panelId: varchar("panel_id").notNull(), // Foreign key to panels
   timestamp: timestamp("timestamp").notNull().defaultNow(),
   predictedDate: timestamp("predicted_date").notNull(),
   predictedEfficiency: real("predicted_efficiency").notNull(),
@@ -26,9 +40,10 @@ export const predictions = pgTable("predictions", {
   factors: text("factors").notNull(), // JSON string of contributing factors
 });
 
-// Smart Recommendation Schema
+// Smart Recommendation Schema - Per panel or system-wide
 export const recommendations = pgTable("recommendations", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  panelId: varchar("panel_id"), // null means system-wide recommendation
   timestamp: timestamp("timestamp").notNull().defaultNow(),
   title: text("title").notNull(),
   description: text("description").notNull(),
@@ -42,6 +57,7 @@ export const recommendations = pgTable("recommendations", {
 // Alert Schema
 export const alerts = pgTable("alerts", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  panelId: varchar("panel_id"), // null means system-wide alert
   timestamp: timestamp("timestamp").notNull().defaultNow(),
   level: text("level").notNull(), // 'info' | 'warning' | 'error'
   type: text("type").notNull(), // type of alert
@@ -61,6 +77,13 @@ export const systemHealth = pgTable("system_health", {
 });
 
 // Insert Schemas
+export const insertPanelSchema = createInsertSchema(panels).omit({
+  id: true,
+  installDate: true,
+  healthScore: true,
+  status: true,
+});
+
 export const insertSensorReadingSchema = createInsertSchema(sensorReadings).omit({
   id: true,
   timestamp: true,
@@ -89,6 +112,9 @@ export const insertSystemHealthSchema = createInsertSchema(systemHealth).omit({
 });
 
 // TypeScript Types
+export type Panel = typeof panels.$inferSelect;
+export type InsertPanel = z.infer<typeof insertPanelSchema>;
+
 export type SensorReading = typeof sensorReadings.$inferSelect;
 export type InsertSensorReading = z.infer<typeof insertSensorReadingSchema>;
 
@@ -104,6 +130,21 @@ export type InsertAlert = z.infer<typeof insertAlertSchema>;
 export type SystemHealth = typeof systemHealth.$inferSelect;
 export type InsertSystemHealth = z.infer<typeof insertSystemHealthSchema>;
 
+// Extended Types with Relations
+export type PanelWithCurrentReading = Panel & {
+  currentReading?: SensorReading;
+  activeAlerts?: number;
+  recommendations?: number;
+};
+
+export type PanelDetail = Panel & {
+  currentReading?: SensorReading;
+  recentReadings: SensorReading[];
+  predictions: Prediction[];
+  recommendations: Recommendation[];
+  alerts: Alert[];
+};
+
 // API Response Types
 export type DashboardStats = {
   currentReading: SensorReading;
@@ -114,6 +155,10 @@ export type DashboardStats = {
   };
   activeAlerts: Alert[];
   topRecommendations: Recommendation[];
+  totalPanels: number;
+  activePanels: number;
+  panelsNeedingMaintenance: number;
+  averageHealthScore: number;
 };
 
 export type HistoricalData = {
@@ -132,4 +177,26 @@ export type AnalyticsData = {
     medium: number;
     high: number;
   };
+};
+
+// Panel Grid/List Response Types
+export type PanelGridData = {
+  panels: PanelWithCurrentReading[];
+  summary: {
+    total: number;
+    active: number;
+    maintenance: number;
+    offline: number;
+    damaged: number;
+    averageHealth: number;
+    averageEfficiency: number;
+  };
+};
+
+// Health Score Calculation Factors
+export type HealthScoreFactors = {
+  efficiencyScore: number; // 0-40 points
+  dustScore: number; // 0-30 points
+  temperatureScore: number; // 0-30 points
+  totalScore: number; // 0-100
 };

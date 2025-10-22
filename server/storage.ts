@@ -1,4 +1,6 @@
 import {
+  type Panel,
+  type InsertPanel,
   type SensorReading,
   type InsertSensorReading,
   type Prediction,
@@ -9,36 +11,58 @@ import {
   type InsertAlert,
   type SystemHealth,
   type InsertSystemHealth,
+  type PanelWithCurrentReading,
+  type PanelDetail,
+  type HealthScoreFactors,
 } from "@shared/schema";
 import { randomUUID } from "crypto";
 
 export interface IStorage {
+  // Panels
+  getAllPanels(): Promise<Panel[]>;
+  getPanelById(id: string): Promise<Panel | undefined>;
+  getPanelByNumber(panelNumber: number): Promise<Panel | undefined>;
+  createPanel(panel: InsertPanel): Promise<Panel>;
+  updatePanelHealthScore(id: string, healthScore: number): Promise<Panel | undefined>;
+  updatePanelStatus(id: string, status: string): Promise<Panel | undefined>;
+  getPanelsWithCurrentReadings(): Promise<PanelWithCurrentReading[]>;
+  getPanelDetail(id: string): Promise<PanelDetail | undefined>;
+
   // Sensor Readings
   getLatestReading(): Promise<SensorReading | undefined>;
+  getLatestReadingByPanel(panelId: string): Promise<SensorReading | undefined>;
+  getReadingsByPanel(panelId: string, hours?: number): Promise<SensorReading[]>;
   getReadingsByTimeRange(hours: number): Promise<SensorReading[]>;
   createReading(reading: InsertSensorReading): Promise<SensorReading>;
 
   // Predictions
   getPredictions(limit?: number): Promise<Prediction[]>;
+  getPredictionsByPanel(panelId: string, limit?: number): Promise<Prediction[]>;
   createPrediction(prediction: InsertPrediction): Promise<Prediction>;
 
   // Recommendations
   getRecommendations(): Promise<Recommendation[]>;
+  getRecommendationsByPanel(panelId: string): Promise<Recommendation[]>;
   getRecommendationById(id: string): Promise<Recommendation | undefined>;
   createRecommendation(recommendation: InsertRecommendation): Promise<Recommendation>;
   updateRecommendationImplemented(id: string, implemented: boolean): Promise<Recommendation | undefined>;
 
   // Alerts
   getActiveAlerts(): Promise<Alert[]>;
+  getAlertsByPanel(panelId: string): Promise<Alert[]>;
   createAlert(alert: InsertAlert): Promise<Alert>;
   dismissAlert(id: string): Promise<void>;
 
   // System Health
   getLatestSystemHealth(): Promise<SystemHealth | undefined>;
   createSystemHealth(health: InsertSystemHealth): Promise<SystemHealth>;
+
+  // Health Score Calculation
+  calculateHealthScore(reading: SensorReading): HealthScoreFactors;
 }
 
 export class MemStorage implements IStorage {
+  private panels: Map<string, Panel>;
   private sensorReadings: Map<string, SensorReading>;
   private predictions: Map<string, Prediction>;
   private recommendations: Map<string, Recommendation>;
@@ -46,11 +70,147 @@ export class MemStorage implements IStorage {
   private systemHealthRecords: Map<string, SystemHealth>;
 
   constructor() {
+    this.panels = new Map();
     this.sensorReadings = new Map();
     this.predictions = new Map();
     this.recommendations = new Map();
     this.alerts = new Map();
     this.systemHealthRecords = new Map();
+
+    // Initialize 200 panels
+    this.initializePanels();
+  }
+
+  private initializePanels() {
+    const rows = 10; // 10 rows
+    const cols = 20; // 20 columns per row = 200 panels
+    
+    for (let row = 1; row <= rows; row++) {
+      for (let col = 1; col <= cols; col++) {
+        const panelNumber = (row - 1) * cols + col;
+        const id = `panel-${panelNumber}`;
+        
+        const panel: Panel = {
+          id,
+          panelNumber,
+          location: `Row ${row}, Col ${col}`,
+          installDate: new Date(Date.now() - Math.random() * 365 * 24 * 60 * 60 * 1000), // Random date within last year
+          healthScore: 85 + Math.random() * 15, // Initial health 85-100
+          status: 'active',
+          lastMaintenance: new Date(Date.now() - Math.random() * 90 * 24 * 60 * 60 * 1000), // Last 90 days
+          notes: null,
+        };
+        
+        this.panels.set(id, panel);
+      }
+    }
+  }
+
+  // Panels
+  async getAllPanels(): Promise<Panel[]> {
+    return Array.from(this.panels.values()).sort((a, b) => a.panelNumber - b.panelNumber);
+  }
+
+  async getPanelById(id: string): Promise<Panel | undefined> {
+    return this.panels.get(id);
+  }
+
+  async getPanelByNumber(panelNumber: number): Promise<Panel | undefined> {
+    return Array.from(this.panels.values()).find(p => p.panelNumber === panelNumber);
+  }
+
+  async createPanel(insertPanel: InsertPanel): Promise<Panel> {
+    const id = randomUUID();
+    const panel: Panel = {
+      ...insertPanel,
+      id,
+      installDate: new Date(),
+      healthScore: 100,
+      status: 'active',
+      lastMaintenance: null,
+      notes: null,
+    };
+    this.panels.set(id, panel);
+    return panel;
+  }
+
+  async updatePanelHealthScore(id: string, healthScore: number): Promise<Panel | undefined> {
+    const panel = this.panels.get(id);
+    if (panel) {
+      panel.healthScore = healthScore;
+      this.panels.set(id, panel);
+    }
+    return panel;
+  }
+
+  async updatePanelStatus(id: string, status: string): Promise<Panel | undefined> {
+    const panel = this.panels.get(id);
+    if (panel) {
+      panel.status = status;
+      this.panels.set(id, panel);
+    }
+    return panel;
+  }
+
+  async getPanelsWithCurrentReadings(): Promise<PanelWithCurrentReading[]> {
+    const panels = await this.getAllPanels();
+    
+    return panels.map(panel => {
+      const latestReading = Array.from(this.sensorReadings.values())
+        .filter(r => r.panelId === panel.id)
+        .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())[0];
+
+      const activeAlerts = Array.from(this.alerts.values())
+        .filter(a => a.panelId === panel.id && !a.dismissed).length;
+
+      const recommendations = Array.from(this.recommendations.values())
+        .filter(r => r.panelId === panel.id && !r.implemented).length;
+
+      return {
+        ...panel,
+        currentReading: latestReading,
+        activeAlerts,
+        recommendations,
+      };
+    });
+  }
+
+  async getPanelDetail(id: string): Promise<PanelDetail | undefined> {
+    const panel = this.panels.get(id);
+    if (!panel) return undefined;
+
+    const currentReading = Array.from(this.sensorReadings.values())
+      .filter(r => r.panelId === id)
+      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())[0];
+
+    const recentReadings = Array.from(this.sensorReadings.values())
+      .filter(r => r.panelId === id)
+      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+      .slice(0, 20);
+
+    const predictions = Array.from(this.predictions.values())
+      .filter(p => p.panelId === id)
+      .sort((a, b) => new Date(a.predictedDate).getTime() - new Date(b.predictedDate).getTime());
+
+    const recommendations = Array.from(this.recommendations.values())
+      .filter(r => r.panelId === id)
+      .sort((a, b) => {
+        const urgencyOrder = { high: 3, medium: 2, low: 1 };
+        return urgencyOrder[b.urgency as keyof typeof urgencyOrder] - urgencyOrder[a.urgency as keyof typeof urgencyOrder];
+      });
+
+    const alerts = Array.from(this.alerts.values())
+      .filter(a => a.panelId === id)
+      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+
+    return {
+      ...panel,
+      currentReading,
+      recentReadings,
+      predictions,
+      recommendations,
+      alerts,
+    };
   }
 
   // Sensor Readings
@@ -58,6 +218,20 @@ export class MemStorage implements IStorage {
     const readings = Array.from(this.sensorReadings.values())
       .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
     return readings[0];
+  }
+
+  async getLatestReadingByPanel(panelId: string): Promise<SensorReading | undefined> {
+    const readings = Array.from(this.sensorReadings.values())
+      .filter(r => r.panelId === panelId)
+      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+    return readings[0];
+  }
+
+  async getReadingsByPanel(panelId: string, hours: number = 24): Promise<SensorReading[]> {
+    const cutoff = new Date(Date.now() - hours * 60 * 60 * 1000);
+    return Array.from(this.sensorReadings.values())
+      .filter((reading) => reading.panelId === panelId && new Date(reading.timestamp) >= cutoff)
+      .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
   }
 
   async getReadingsByTimeRange(hours: number): Promise<SensorReading[]> {
@@ -75,12 +249,26 @@ export class MemStorage implements IStorage {
       timestamp: new Date(),
     };
     this.sensorReadings.set(id, reading);
+    
+    // Update panel health score based on new reading (with defensive checks)
+    const healthScore = this.calculateHealthScore(reading);
+    if (!isNaN(healthScore.totalScore) && isFinite(healthScore.totalScore)) {
+      await this.updatePanelHealthScore(reading.panelId, healthScore.totalScore);
+    }
+    
     return reading;
   }
 
   // Predictions
   async getPredictions(limit: number = 10): Promise<Prediction[]> {
     return Array.from(this.predictions.values())
+      .sort((a, b) => new Date(a.predictedDate).getTime() - new Date(b.predictedDate).getTime())
+      .slice(0, limit);
+  }
+
+  async getPredictionsByPanel(panelId: string, limit: number = 7): Promise<Prediction[]> {
+    return Array.from(this.predictions.values())
+      .filter(p => p.panelId === panelId)
       .sort((a, b) => new Date(a.predictedDate).getTime() - new Date(b.predictedDate).getTime())
       .slice(0, limit);
   }
@@ -109,6 +297,19 @@ export class MemStorage implements IStorage {
       });
   }
 
+  async getRecommendationsByPanel(panelId: string): Promise<Recommendation[]> {
+    return Array.from(this.recommendations.values())
+      .filter(r => r.panelId === panelId)
+      .sort((a, b) => {
+        const urgencyOrder = { high: 3, medium: 2, low: 1 };
+        const urgencyDiff =
+          urgencyOrder[b.urgency as keyof typeof urgencyOrder] -
+          urgencyOrder[a.urgency as keyof typeof urgencyOrder];
+        if (urgencyDiff !== 0) return urgencyDiff;
+        return b.impactScore - a.impactScore;
+      });
+  }
+
   async getRecommendationById(id: string): Promise<Recommendation | undefined> {
     return this.recommendations.get(id);
   }
@@ -117,6 +318,7 @@ export class MemStorage implements IStorage {
     const id = randomUUID();
     const recommendation: Recommendation = {
       ...insertRecommendation,
+      panelId: insertRecommendation.panelId ?? null,
       id,
       timestamp: new Date(),
       implemented: false,
@@ -144,10 +346,17 @@ export class MemStorage implements IStorage {
       .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
   }
 
+  async getAlertsByPanel(panelId: string): Promise<Alert[]> {
+    return Array.from(this.alerts.values())
+      .filter((alert) => alert.panelId === panelId)
+      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+  }
+
   async createAlert(insertAlert: InsertAlert): Promise<Alert> {
     const id = randomUUID();
     const alert: Alert = {
       ...insertAlert,
+      panelId: insertAlert.panelId ?? null,
       id,
       timestamp: new Date(),
       details: insertAlert.details ?? null,
@@ -182,6 +391,40 @@ export class MemStorage implements IStorage {
     };
     this.systemHealthRecords.set(id, health);
     return health;
+  }
+
+  // Health Score Calculation
+  calculateHealthScore(reading: SensorReading): HealthScoreFactors {
+    // Defensive checks for NaN values
+    const safeValue = (val: number, defaultVal: number) => 
+      isNaN(val) || !isFinite(val) ? defaultVal : val;
+
+    const efficiency = safeValue(reading.efficiencyPercent, 50);
+    const dust = safeValue(reading.dustLevel, 5);
+    const temp = safeValue(reading.temperature, 25);
+
+    // Efficiency Score (0-40 points)
+    // 100% efficiency = 40 points, 0% = 0 points
+    const efficiencyScore = (efficiency / 100) * 40;
+
+    // Dust Score (0-30 points)
+    // 0 dust = 30 points, 10 dust = 0 points
+    const dustScore = ((10 - dust) / 10) * 30;
+
+    // Temperature Score (0-30 points)
+    // Optimal temp (25°C) = 30 points
+    // Deviation reduces score
+    const tempDiff = Math.abs(temp - 25);
+    const temperatureScore = Math.max(0, 30 - tempDiff * 1.5);
+
+    const totalScore = Math.round(efficiencyScore + dustScore + temperatureScore);
+
+    return {
+      efficiencyScore: Math.round(safeValue(efficiencyScore, 20)),
+      dustScore: Math.round(safeValue(dustScore, 15)),
+      temperatureScore: Math.round(safeValue(temperatureScore, 15)),
+      totalScore: Math.min(100, Math.max(0, safeValue(totalScore, 50))),
+    };
   }
 
   // Helper methods for recommendation tracking
