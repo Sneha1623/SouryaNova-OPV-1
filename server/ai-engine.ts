@@ -18,14 +18,17 @@ interface PredictionResult {
   factors: string;
 }
 
-interface RecommendationResult {
-  id: string;
+interface RecommendationBase {
   title: string;
   description: string;
   type: 'cleaning' | 'tilt_adjustment' | 'maintenance' | 'optimization';
   urgency: 'low' | 'medium' | 'high';
   impactScore: number;
   aiExplanation: string;
+}
+
+export interface RecommendationResult extends RecommendationBase {
+  id: string;
   implemented: boolean;
 }
 
@@ -103,7 +106,7 @@ export class AIEngine {
     efficiencyPercent: number;
     sunlightIntensity: number;
   }, weatherData?: WeatherData): RecommendationResult[] {
-    const recommendations: RecommendationResult[] = [];
+    const recommendations: RecommendationBase[] = [];
 
     // Cleaning recommendation
     if (currentReading.dustLevel > 6) {
