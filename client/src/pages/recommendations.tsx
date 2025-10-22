@@ -19,9 +19,11 @@ export default function Recommendations() {
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const { toast } = useToast();
 
-  const { data: recommendations, isLoading } = useQuery<Recommendation[]>({
+  const { data, isLoading } = useQuery<{ recommendations: Recommendation[] }>({
     queryKey: ["/api/recommendations"],
   });
+
+  const recommendations = data?.recommendations || [];
 
   const implementMutation = useMutation({
     mutationFn: async (id: string) => {
@@ -49,11 +51,11 @@ export default function Recommendations() {
     );
   }
 
-  const filtered = recommendations?.filter((rec) => {
+  const filtered = recommendations.filter((rec) => {
     if (urgencyFilter !== "all" && rec.urgency !== urgencyFilter) return false;
     if (typeFilter !== "all" && rec.type !== typeFilter) return false;
     return true;
-  }) || [];
+  });
 
   const sortedRecommendations = [...filtered].sort((a, b) => {
     const urgencyOrder = { high: 3, medium: 2, low: 1 };
@@ -65,9 +67,9 @@ export default function Recommendations() {
   });
 
   const stats = {
-    total: recommendations?.length || 0,
-    high: recommendations?.filter((r) => r.urgency === "high").length || 0,
-    implemented: recommendations?.filter((r) => r.implemented).length || 0,
+    total: recommendations.length,
+    high: recommendations.filter((r) => r.urgency === "high").length,
+    implemented: recommendations.filter((r) => r.implemented).length,
   };
 
   return (

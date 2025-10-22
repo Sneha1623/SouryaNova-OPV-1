@@ -197,7 +197,7 @@ export function registerRoutes(app: Express) {
   });
 
   // Mark Recommendation as Implemented
-  app.post("/api/recommendations/:id/implement", (req: Request, res: Response) => {
+  app.patch("/api/recommendations/:id/implement", (req: Request, res: Response) => {
     try {
       const id = req.params.id;
       storage.markRecommendationImplemented(id);
@@ -276,6 +276,24 @@ export function registerRoutes(app: Express) {
       res.json({ alerts });
     } catch (error) {
       res.status(500).json({ error: "Failed to fetch alerts" });
+    }
+  });
+
+  // Latest Sensor Reading
+  app.get("/api/sensors/latest", async (req: Request, res: Response) => {
+    try {
+      const weatherData = await fetchWeatherData();
+      const currentReading = simulator.generateReading();
+      currentReading.temperature = weatherData.temperature;
+      currentReading.dustLevel = Math.min(10, currentReading.dustLevel + weatherData.dustFactor);
+      
+      res.json({
+        ...currentReading,
+        id: 'latest',
+        timestamp: new Date(),
+      });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch latest sensor reading" });
     }
   });
 
@@ -385,6 +403,48 @@ export function registerRoutes(app: Express) {
     } catch (error) {
       console.error('PDF generation error:', error);
       res.status(500).json({ error: "Failed to generate PDF report" });
+    }
+  });
+
+  // Analytics Data - Predictions and Performance Trends
+  app.get("/api/analytics", async (req: Request, res: Response) => {
+    try {
+      const weatherData = await fetchWeatherData();
+      const currentReading = simulator.generateReading();
+      currentReading.temperature = weatherData.temperature;
+      currentReading.dustLevel = Math.min(10, currentReading.dustLevel + weatherData.dustFactor);
+
+      // Generate 7-day predictions
+      const predictions = [];
+      for (let i = 0; i < 7; i++) {
+        const prediction = aiEngine.generatePredictions(currentReading, weatherData);
+        predictions.push({
+          ...prediction,
+          id: `pred-${i}-${Date.now()}`,
+          predictedDate: new Date(Date.now() + i * 24 * 60 * 60 * 1000),
+        });
+      }
+
+      // Calculate degradation risk summary
+      const degradationRiskSummary = {
+        low: predictions.filter(p => p.degradationRisk === 'low').length,
+        medium: predictions.filter(p => p.degradationRisk === 'medium').length,
+        high: predictions.filter(p => p.degradationRisk === 'high').length,
+      };
+
+      // Performance trend data
+      const performanceTrend = predictions.map((pred, index) => ({
+        date: new Date(Date.now() + index * 24 * 60 * 60 * 1000).toISOString(),
+        efficiency: pred.predictedEfficiency,
+      }));
+
+      res.json({
+        predictions,
+        performanceTrend,
+        degradationRiskSummary,
+      });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch analytics data" });
     }
   });
 
