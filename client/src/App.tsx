@@ -12,7 +12,8 @@ import Analytics from "@/pages/analytics";
 import Recommendations from "@/pages/recommendations";
 import SystemHealthPage from "@/pages/system-health";
 import Settings from "@/pages/settings";
-import CostAnalysis from "@/pages/cost-analysis"; // Assuming CostAnalysis component is in this path
+import CostAnalysis from "@/pages/cost-analysis";
+import Reports from "@/pages/reports";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -24,6 +25,7 @@ function Router() {
       <Route path="/system-health" component={SystemHealthPage} />
       <Route path="/settings" component={Settings} />
       <Route path="/cost-analysis" component={CostAnalysis} />
+      <Route path="/reports" component={Reports} />
       <Route component={NotFound} />
     </Switch>
   );

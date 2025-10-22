@@ -41,6 +41,11 @@ const menuItems = [
   {
     title: "Cost Analysis",
     url: "/cost-analysis",
+    icon: BarChart3,
+  },
+  {
+    title: "Reports",
+    url: "/reports",
     icon: TrendingUp,
   },
 ];

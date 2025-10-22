@@ -3,6 +3,7 @@ import type { Express, Request, Response } from "express";
 import { SensorSimulator } from "./sensor-simulator";
 import { AIEngine } from "./ai-engine";
 import { MemStorage } from "./storage";
+import { pdfGenerator } from "./pdf-generator";
 import type { SensorReading, Recommendation, Alert } from "../shared/schema";
 
 const simulator = new SensorSimulator();
@@ -228,6 +229,75 @@ export function registerRoutes(app: Express) {
       res.json(health);
     } catch (error) {
       res.status(500).json({ error: "Failed to fetch system health" });
+    }
+  });
+
+  // Generate PDF Report
+  app.get("/api/reports/generate", async (req: Request, res: Response) => {
+    try {
+      const weatherData = await fetchWeatherData();
+      const currentReading = simulator.generateReading();
+      currentReading.temperature = weatherData.temperature;
+      currentReading.dustLevel = Math.min(10, currentReading.dustLevel + weatherData.dustFactor);
+
+      const predictions = aiEngine.generatePredictions(currentReading, weatherData);
+      const recommendations = aiEngine.generateRecommendations(currentReading, weatherData);
+      
+      const historicalData: SensorReading[] = [];
+      for (let i = 0; i < 30; i++) {
+        const reading = simulator.generateReading();
+        reading.timestamp = new Date(Date.now() - (24 * 60 * 60 * 1000 * i) / 30).toISOString();
+        historicalData.push(reading);
+      }
+
+      // Cost analysis
+      const avgEnergyOutput = 250;
+      const currentOutput = currentReading.energyOutput;
+      const costPerUnit = 8;
+      const hoursPerDay = 8;
+      const daysPerMonth = 30;
+      
+      const potentialMonthlyGeneration = (avgEnergyOutput * hoursPerDay * daysPerMonth) / 1000;
+      const actualMonthlyGeneration = (currentOutput * hoursPerDay * daysPerMonth) / 1000;
+      const monthlyLoss = (potentialMonthlyGeneration - actualMonthlyGeneration) * costPerUnit;
+      
+      const cleaningCost = 500;
+      const cleaningsPerMonth = Math.ceil(currentReading.dustLevel / 3);
+      const totalCleaningCost = cleaningCost * cleaningsPerMonth;
+      const netSavings = monthlyLoss - totalCleaningCost;
+
+      const costAnalysis = {
+        monthlyAnalysis: {
+          potentialRevenue: potentialMonthlyGeneration * costPerUnit,
+          actualRevenue: actualMonthlyGeneration * costPerUnit,
+          energyLoss: monthlyLoss,
+          cleaningCost: totalCleaningCost,
+          netSavings: Math.max(0, netSavings),
+          roi: netSavings > 0 ? ((netSavings / totalCleaningCost) * 100).toFixed(1) : "0"
+        },
+        recommendations: {
+          optimalCleaningFrequency: cleaningsPerMonth,
+          estimatedAnnualSavings: netSavings * 12
+        }
+      };
+
+      const reportData = {
+        currentReading,
+        recommendations,
+        predictions,
+        historicalData,
+        costAnalysis,
+        weatherData
+      };
+
+      const pdfBuffer = await pdfGenerator.generateReport(reportData);
+
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename=solar-report-${Date.now()}.pdf`);
+      res.send(pdfBuffer);
+    } catch (error) {
+      console.error('PDF generation error:', error);
+      res.status(500).json({ error: "Failed to generate PDF report" });
     }
   });
 
