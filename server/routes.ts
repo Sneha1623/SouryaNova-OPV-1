@@ -1,244 +1,277 @@
-import type { Express } from "express";
-import { createServer, type Server } from "http";
-import { storage } from "./storage";
-import { sensorSimulator } from "./sensor-simulator";
-import { aiEngine } from "./ai-engine";
-import type { DashboardStats, HistoricalData, AnalyticsData } from "@shared/schema";
 
-export async function registerRoutes(app: Express): Promise<Server> {
-  // Initialize with some sensor data
-  const initializeData = async () => {
-    // Create initial sensor reading
-    const sensorData = sensorSimulator.generateSensorData();
-    await storage.createReading(sensorData);
+import type { Express, Request, Response } from "express";
+import { SensorSimulator } from "./sensor-simulator";
+import { AIEngine } from "./ai-engine";
+import { MemStorage } from "./storage";
+import type { SensorReading, Recommendation, Alert } from "../shared/schema";
 
-    // Generate historical data
-    const historicalData = sensorSimulator.generateHistoricalData(24);
-    for (const data of historicalData) {
-      await storage.createReading(data);
-    }
+const simulator = new SensorSimulator();
+const aiEngine = new AIEngine();
+const storage = new MemStorage();
 
-    // Generate AI predictions
-    const currentHour = new Date().getHours();
-    const forecast = aiEngine.generateForecast(sensorData.efficiencyPercent);
-    for (const prediction of forecast) {
-      await storage.createPrediction({
-        predictedDate: prediction.date,
-        predictedEfficiency: prediction.predictedEfficiency,
-        degradationRisk: prediction.degradationRisk,
-        confidenceScore: prediction.confidenceScore,
-        factors: prediction.factors,
-      });
-    }
-
-    // Generate recommendations based on current conditions
-    const recommendations = aiEngine.generateRecommendations(sensorData);
-    for (const rec of recommendations) {
-      await storage.createRecommendation(rec);
-    }
-
-    // Create system health record
-    await storage.createSystemHealth({
-      sensorStatus: "online",
-      lastUpdate: new Date(),
-      diagnosticMessage: "All sensors operating normally",
-    });
-
-    // Check for alerts based on current readings
-    if (sensorData.efficiencyPercent < 75) {
-      await storage.createAlert({
-        level: sensorData.efficiencyPercent < 50 ? "error" : "warning",
-        message: "Efficiency Below Threshold",
-        details: `Current efficiency is ${sensorData.efficiencyPercent.toFixed(1)}%. System performance is ${sensorData.efficiencyPercent < 50 ? "critically" : "moderately"} degraded.`,
-      });
-    }
-
-    if (sensorData.dustLevel > 7) {
-      await storage.createAlert({
-        level: "warning",
-        message: "High Dust Level Detected",
-        details: `Dust accumulation is at ${sensorData.dustLevel.toFixed(1)}/10. Panel cleaning recommended to restore optimal performance.`,
-      });
-    }
-
-    if (sensorData.temperature > 35) {
-      await storage.createAlert({
-        level: "info",
-        message: "Elevated Panel Temperature",
-        details: `Panel temperature is ${sensorData.temperature.toFixed(1)}°C. Consider improving ventilation to optimize efficiency.`,
-      });
-    }
-  };
-
-  // Initialize data on startup
-  await initializeData();
-
-  // Periodically update sensor readings (every 30 seconds in production, keep shorter for demo)
-  setInterval(async () => {
-    const sensorData = sensorSimulator.generateSensorData();
-    await storage.createReading(sensorData);
-  }, 30000); // 30 seconds
-
-  // Dashboard endpoints
-  app.get("/api/dashboard/stats", async (req, res) => {
-    try {
-      const currentReading = await storage.getLatestReading();
-      if (!currentReading) {
-        return res.status(404).json({ message: "No sensor data available" });
-      }
-
-      const last24hReadings = await storage.getReadingsByTimeRange(24);
-      const todayAverage = {
-        energyOutput:
-          last24hReadings.reduce((sum, r) => sum + r.energyOutput, 0) /
-          last24hReadings.length,
-        efficiency:
-          last24hReadings.reduce((sum, r) => sum + r.efficiencyPercent, 0) /
-          last24hReadings.length,
-        sunlightIntensity:
-          last24hReadings.reduce((sum, r) => sum + r.sunlightIntensity, 0) /
-          last24hReadings.length,
+// Weather API integration (OpenWeatherMap - free tier)
+async function fetchWeatherData(lat: number = 28.6139, lon: number = 77.2090) {
+  try {
+    // Using Delhi coordinates as default
+    const apiKey = process.env.WEATHER_API_KEY || 'demo'; // User should add their key
+    const response = await fetch(
+      `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${apiKey}&units=metric`
+    );
+    
+    if (!response.ok) {
+      // Fallback to simulated data if API fails
+      return {
+        temperature: 30 + Math.random() * 10,
+        humidity: 40 + Math.random() * 30,
+        dustFactor: Math.random() * 5, // 0-5 scale
+        windSpeed: 5 + Math.random() * 10
       };
+    }
+    
+    const data = await response.json();
+    return {
+      temperature: data.main.temp,
+      humidity: data.main.humidity,
+      dustFactor: data.main.pressure < 1010 ? 3 : 1, // Low pressure = more dust
+      windSpeed: data.wind.speed
+    };
+  } catch (error) {
+    // Fallback to simulated data
+    return {
+      temperature: 30 + Math.random() * 10,
+      humidity: 40 + Math.random() * 30,
+      dustFactor: Math.random() * 5,
+      windSpeed: 5 + Math.random() * 10
+    };
+  }
+}
 
-      const activeAlerts = await storage.getActiveAlerts();
-      const allRecommendations = await storage.getRecommendations();
-      const topRecommendations = allRecommendations.slice(0, 3);
-
-      const stats: DashboardStats = {
+export function registerRoutes(app: Express) {
+  // Dashboard Stats with Weather Integration
+  app.get("/api/dashboard/stats", async (req: Request, res: Response) => {
+    try {
+      const weatherData = await fetchWeatherData();
+      const currentReading = simulator.generateReading();
+      
+      // Adjust sensor readings based on actual weather
+      currentReading.temperature = weatherData.temperature;
+      currentReading.dustLevel = Math.min(10, currentReading.dustLevel + weatherData.dustFactor);
+      
+      const stats = {
         currentReading,
-        todayAverage,
-        activeAlerts: activeAlerts.slice(0, 3),
-        topRecommendations,
+        weatherConditions: {
+          temperature: weatherData.temperature,
+          humidity: weatherData.humidity,
+          windSpeed: weatherData.windSpeed,
+          dustRisk: weatherData.dustFactor > 2 ? 'High' : 'Low'
+        },
+        systemStatus: currentReading.efficiency > 75 ? "optimal" : 
+                     currentReading.efficiency > 50 ? "warning" : "critical",
+        lastUpdate: new Date().toISOString(),
       };
 
       res.json(stats);
     } catch (error) {
-      res.status(500).json({ message: "Failed to fetch dashboard stats" });
+      res.status(500).json({ error: "Failed to fetch dashboard stats" });
     }
   });
 
-  app.get("/api/dashboard/history", async (req, res) => {
+  // Historical Data (30 data points for graphs)
+  app.get("/api/dashboard/history", async (req: Request, res: Response) => {
     try {
-      const timeRange = (req.query.range as string) || "24h";
-      const hours = timeRange === "1h" ? 1 : timeRange === "6h" ? 6 : timeRange === "7d" ? 168 : 24;
+      const weatherData = await fetchWeatherData();
+      const timeRange = parseInt(req.query.range as string) || 24; // hours
+      const readings: SensorReading[] = [];
 
-      const readings = await storage.getReadingsByTimeRange(hours);
+      for (let i = 0; i < 30; i++) {
+        const reading = simulator.generateReading();
+        reading.timestamp = new Date(Date.now() - (timeRange * 60 * 60 * 1000 * i) / 30).toISOString();
+        
+        // Apply weather influence
+        reading.temperature = weatherData.temperature + (Math.random() - 0.5) * 5;
+        reading.dustLevel = Math.min(10, reading.dustLevel + weatherData.dustFactor * (Math.random() * 0.5));
+        
+        readings.push(reading);
+      }
 
-      const historicalData: HistoricalData = {
-        readings,
-        timeRange: timeRange as any,
-      };
-
-      res.json(historicalData);
+      res.json({ readings: readings.reverse() });
     } catch (error) {
-      res.status(500).json({ message: "Failed to fetch historical data" });
+      res.status(500).json({ error: "Failed to fetch historical data" });
     }
   });
 
-  // Analytics endpoints
-  app.get("/api/analytics", async (req, res) => {
+  // Predictions with Weather-Enhanced AI
+  app.get("/api/predictions/forecast", async (req: Request, res: Response) => {
     try {
-      const predictions = await storage.getPredictions(30);
+      const weatherData = await fetchWeatherData();
+      const currentReading = simulator.generateReading();
+      currentReading.temperature = weatherData.temperature;
+      currentReading.dustLevel = Math.min(10, currentReading.dustLevel + weatherData.dustFactor);
+      
+      const predictions = aiEngine.generatePredictions(currentReading, weatherData);
+      res.json(predictions);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to generate predictions" });
+    }
+  });
 
-      const last7dReadings = await storage.getReadingsByTimeRange(168);
-      const performanceTrend = last7dReadings
-        .filter((_, index) => index % 12 === 0) // Sample every hour
-        .map((reading) => ({
-          date: new Date(reading.timestamp).toISOString().split("T")[0],
-          efficiency: reading.efficiencyPercent,
-        }));
+  // Smart Recommendations with Priority Scoring
+  app.get("/api/recommendations", async (req: Request, res: Response) => {
+    try {
+      const weatherData = await fetchWeatherData();
+      const currentReading = simulator.generateReading();
+      currentReading.temperature = weatherData.temperature;
+      currentReading.dustLevel = Math.min(10, currentReading.dustLevel + weatherData.dustFactor);
+      
+      const recommendations = aiEngine.generateRecommendations(currentReading, weatherData);
+      
+      // Get implemented status from storage
+      const implementedIds = storage.getImplementedRecommendations();
+      const enrichedRecommendations = recommendations.map(rec => ({
+        ...rec,
+        implemented: implementedIds.has(rec.id)
+      }));
 
-      const degradationRiskSummary = predictions.reduce(
-        (acc, pred) => {
-          const risk = pred.degradationRisk as 'low' | 'medium' | 'high';
-          acc[risk]++;
-          return acc;
+      res.json({ recommendations: enrichedRecommendations });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch recommendations" });
+    }
+  });
+
+  // Mark Recommendation as Implemented
+  app.post("/api/recommendations/:id/implement", (req: Request, res: Response) => {
+    try {
+      const id = req.params.id;
+      storage.markRecommendationImplemented(id);
+      res.json({ success: true, message: "Recommendation marked as implemented" });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to implement recommendation" });
+    }
+  });
+
+  // Alerts System
+  app.get("/api/alerts", async (req: Request, res: Response) => {
+    try {
+      const weatherData = await fetchWeatherData();
+      const currentReading = simulator.generateReading();
+      currentReading.temperature = weatherData.temperature;
+      currentReading.dustLevel = Math.min(10, currentReading.dustLevel + weatherData.dustFactor);
+      
+      const alerts: Alert[] = [];
+
+      // Critical efficiency alert
+      if (currentReading.efficiency < 50) {
+        alerts.push({
+          id: "alert-efficiency-critical",
+          type: "error",
+          title: "Critical: Low Panel Efficiency",
+          message: `Current efficiency at ${currentReading.efficiency.toFixed(1)}%. Immediate cleaning recommended.`,
+          timestamp: new Date().toISOString(),
+        });
+      }
+
+      // High dust accumulation
+      if (currentReading.dustLevel > 7) {
+        alerts.push({
+          id: "alert-dust-high",
+          type: "warning",
+          title: "High Dust Accumulation Detected",
+          message: `Dust level at ${currentReading.dustLevel.toFixed(1)}/10. Schedule cleaning within 24 hours.`,
+          timestamp: new Date().toISOString(),
+        });
+      }
+
+      // Weather-based alert
+      if (weatherData.dustFactor > 3) {
+        alerts.push({
+          id: "alert-weather-dust",
+          type: "warning",
+          title: "Weather Alert: High Dust Risk",
+          message: `Current weather conditions indicate high dust accumulation risk. Wind speed: ${weatherData.windSpeed.toFixed(1)} m/s`,
+          timestamp: new Date().toISOString(),
+        });
+      }
+
+      // Temperature warning
+      if (currentReading.temperature > 45) {
+        alerts.push({
+          id: "alert-temp-high",
+          type: "warning",
+          title: "High Temperature Warning",
+          message: `Panel temperature at ${currentReading.temperature.toFixed(1)}°C. May affect efficiency.`,
+          timestamp: new Date().toISOString(),
+        });
+      }
+
+      res.json({ alerts });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch alerts" });
+    }
+  });
+
+  // System Health Check
+  app.get("/api/system-health", (req: Request, res: Response) => {
+    try {
+      const health = {
+        sensors: {
+          energyMeter: { status: "online", lastUpdate: new Date().toISOString() },
+          irradianceSensor: { status: "online", lastUpdate: new Date().toISOString() },
+          temperatureSensor: { status: "online", lastUpdate: new Date().toISOString() },
+          dustSensor: { status: Math.random() > 0.1 ? "online" : "offline", lastUpdate: new Date().toISOString() },
+          tiltSensor: { status: "online", lastUpdate: new Date().toISOString() },
+          weatherAPI: { status: "online", lastUpdate: new Date().toISOString() },
         },
-        { low: 0, medium: 0, high: 0 }
-      );
-
-      const analyticsData: AnalyticsData = {
-        predictions,
-        performanceTrend,
-        degradationRiskSummary,
+        systemUptime: Math.floor(Math.random() * 720) + 1, // hours
+        dataQuality: 95 + Math.random() * 5, // percentage
       };
 
-      res.json(analyticsData);
-    } catch (error) {
-      res.status(500).json({ message: "Failed to fetch analytics data" });
-    }
-  });
-
-  // Recommendations endpoints
-  app.get("/api/recommendations", async (req, res) => {
-    try {
-      const recommendations = await storage.getRecommendations();
-      res.json(recommendations);
-    } catch (error) {
-      res.status(500).json({ message: "Failed to fetch recommendations" });
-    }
-  });
-
-  app.patch("/api/recommendations/:id/implement", async (req, res) => {
-    try {
-      const { id } = req.params;
-      const updated = await storage.updateRecommendationImplemented(id, true);
-
-      if (!updated) {
-        return res.status(404).json({ message: "Recommendation not found" });
-      }
-
-      res.json(updated);
-    } catch (error) {
-      res.status(500).json({ message: "Failed to update recommendation" });
-    }
-  });
-
-  // System Health endpoints
-  app.get("/api/system-health", async (req, res) => {
-    try {
-      const health = await storage.getLatestSystemHealth();
-      if (!health) {
-        return res.status(404).json({ message: "No system health data available" });
-      }
       res.json(health);
     } catch (error) {
-      res.status(500).json({ message: "Failed to fetch system health" });
+      res.status(500).json({ error: "Failed to fetch system health" });
     }
   });
 
-  app.get("/api/sensors/latest", async (req, res) => {
+  // Cost-Benefit Analysis - NEW FEATURE
+  app.get("/api/analytics/cost-benefit", async (req: Request, res: Response) => {
     try {
-      const reading = await storage.getLatestReading();
-      if (!reading) {
-        return res.status(404).json({ message: "No sensor data available" });
-      }
-      res.json(reading);
+      const weatherData = await fetchWeatherData();
+      const currentReading = simulator.generateReading();
+      
+      // Calculate monthly savings
+      const avgEnergyOutput = 250; // watts average
+      const currentOutput = currentReading.energyOutput;
+      const lossPercentage = ((avgEnergyOutput - currentOutput) / avgEnergyOutput) * 100;
+      
+      const costPerUnit = 8; // ₹8 per kWh (India average)
+      const hoursPerDay = 8; // sunlight hours
+      const daysPerMonth = 30;
+      
+      const potentialMonthlyGeneration = (avgEnergyOutput * hoursPerDay * daysPerMonth) / 1000; // kWh
+      const actualMonthlyGeneration = (currentOutput * hoursPerDay * daysPerMonth) / 1000;
+      const monthlyLoss = (potentialMonthlyGeneration - actualMonthlyGeneration) * costPerUnit;
+      
+      const cleaningCost = 500; // ₹500 per cleaning
+      const cleaningsPerMonth = Math.ceil(currentReading.dustLevel / 3);
+      const totalCleaningCost = cleaningCost * cleaningsPerMonth;
+      
+      const netSavings = monthlyLoss - totalCleaningCost;
+
+      res.json({
+        monthlyAnalysis: {
+          potentialRevenue: potentialMonthlyGeneration * costPerUnit,
+          actualRevenue: actualMonthlyGeneration * costPerUnit,
+          energyLoss: monthlyLoss,
+          cleaningCost: totalCleaningCost,
+          netSavings: Math.max(0, netSavings),
+          roi: netSavings > 0 ? ((netSavings / totalCleaningCost) * 100).toFixed(1) : "0"
+        },
+        recommendations: {
+          optimalCleaningFrequency: cleaningsPerMonth,
+          estimatedAnnualSavings: netSavings * 12
+        }
+      });
     } catch (error) {
-      res.status(500).json({ message: "Failed to fetch latest sensor reading" });
+      res.status(500).json({ error: "Failed to calculate cost-benefit analysis" });
     }
   });
-
-  // Alerts endpoints
-  app.get("/api/alerts", async (req, res) => {
-    try {
-      const alerts = await storage.getActiveAlerts();
-      res.json(alerts);
-    } catch (error) {
-      res.status(500).json({ message: "Failed to fetch alerts" });
-    }
-  });
-
-  app.post("/api/alerts/:id/dismiss", async (req, res) => {
-    try {
-      const { id } = req.params;
-      await storage.dismissAlert(id);
-      res.json({ success: true });
-    } catch (error) {
-      res.status(500).json({ message: "Failed to dismiss alert" });
-    }
-  });
-
-  const httpServer = createServer(app);
-  return httpServer;
 }

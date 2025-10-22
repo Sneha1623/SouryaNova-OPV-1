@@ -1,4 +1,4 @@
-import { Home, TrendingUp, Lightbulb, Activity, Settings } from "lucide-react";
+import { Home, TrendingUp, Lightbulb, Activity, Settings, BarChart3 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import {
   Sidebar,
@@ -37,6 +37,11 @@ const menuItems = [
     url: "/system-health",
     icon: Activity,
     testId: "link-system-health",
+  },
+  {
+    title: "Cost Analysis",
+    url: "/cost-analysis",
+    icon: TrendingUp,
   },
 ];
 
