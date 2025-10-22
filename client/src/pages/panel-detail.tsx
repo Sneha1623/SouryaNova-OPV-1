@@ -96,7 +96,7 @@ export default function PanelDetailPage() {
   };
 
   const chartData = (historyData?.readings || recentReadings).map((r: any) => ({
-    time: format(new Date(r.timestamp), 'HH:mm'),
+    time: r.timestamp ? format(new Date(r.timestamp), 'HH:mm') : '--:--',
     energy: r.energyOutput,
     efficiency: r.efficiencyPercent,
     temperature: r.temperature,
@@ -239,7 +239,7 @@ export default function PanelDetailPage() {
                     </div>
                     <div className="pt-2 border-t">
                       <span className="text-xs text-muted-foreground">
-                        Last updated: {format(new Date(latestReading.timestamp), 'PPpp')}
+                        Last updated: {latestReading.timestamp ? format(new Date(latestReading.timestamp), 'PPpp') : 'N/A'}
                       </span>
                     </div>
                   </>
@@ -280,7 +280,9 @@ export default function PanelDetailPage() {
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-muted-foreground">Installed</span>
-                  <span className="font-semibold">{format(new Date(panel.installedAt), 'PP')}</span>
+                  <span className="font-semibold">
+                    {panel.installedAt ? format(new Date(panel.installedAt), 'PP') : 'N/A'}
+                  </span>
                 </div>
               </CardContent>
             </Card>
@@ -441,7 +443,7 @@ export default function PanelDetailPage() {
                   </div>
                   <div className="pt-4 border-t">
                     <p className="text-sm text-muted-foreground">
-                      Prediction generated at: {format(new Date(predictions.timestamp), 'PPpp')}
+                      Prediction generated at: {predictions.timestamp ? format(new Date(predictions.timestamp), 'PPpp') : 'N/A'}
                     </p>
                   </div>
                 </div>
