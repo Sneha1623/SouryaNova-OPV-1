@@ -57,18 +57,63 @@ export function registerRoutes(app: Express) {
       // Adjust sensor readings based on actual weather
       currentReading.temperature = weatherData.temperature;
       currentReading.dustLevel = Math.min(10, currentReading.dustLevel + weatherData.dustFactor);
+
+      // Generate alerts
+      const activeAlerts: any[] = [];
+
+      if (currentReading.efficiencyPercent < 50) {
+        activeAlerts.push({
+          id: "alert-efficiency-critical",
+          level: "error",
+          type: "efficiency",
+          title: "Critical: Low Panel Efficiency",
+          message: `Current efficiency at ${currentReading.efficiencyPercent.toFixed(1)}%.`,
+          details: "Efficiency has dropped below critical threshold",
+          timestamp: new Date(),
+          dismissed: false,
+        });
+      }
+
+      if (currentReading.dustLevel > 7) {
+        activeAlerts.push({
+          id: "alert-dust-high",
+          level: "warning",
+          type: "dust",
+          title: "High Dust Accumulation",
+          message: `Dust level at ${currentReading.dustLevel.toFixed(1)}/10.`,
+          details: "Schedule cleaning within 24 hours",
+          timestamp: new Date(),
+          dismissed: false,
+        });
+      }
+
+      // Get top recommendations
+      const recommendations = aiEngine.generateRecommendations(currentReading, weatherData);
+      const topRecommendations = recommendations.slice(0, 3).map(rec => ({
+        id: rec.id,
+        timestamp: new Date(),
+        title: rec.title,
+        description: rec.description,
+        type: rec.type,
+        urgency: rec.urgency,
+        impactScore: rec.impactScore,
+        aiExplanation: rec.aiExplanation,
+        implemented: false,
+      }));
       
       const stats = {
-        currentReading,
-        weatherConditions: {
-          temperature: weatherData.temperature,
-          humidity: weatherData.humidity,
-          windSpeed: weatherData.windSpeed,
-          dustRisk: weatherData.dustFactor > 2 ? 'High' : 'Low'
+        currentReading: {
+          ...currentReading,
+          id: 'current',
+          timestamp: new Date(),
         },
-        systemStatus: currentReading.efficiency > 75 ? "optimal" : 
-                     currentReading.efficiency > 50 ? "warning" : "critical",
-        lastUpdate: new Date().toISOString(),
+        todayAverage: {
+          energyOutput: currentReading.energyOutput * 0.95,
+          efficiency: currentReading.efficiencyPercent * 0.97,
+          sunlightIntensity: currentReading.sunlightIntensity * 0.96,
+        },
+        activeAlerts,
+        topRecommendations,
       };
 
       res.json(stats);
@@ -86,13 +131,18 @@ export function registerRoutes(app: Express) {
 
       for (let i = 0; i < 30; i++) {
         const reading = simulator.generateReading();
-        reading.timestamp = new Date(Date.now() - (timeRange * 60 * 60 * 1000 * i) / 30).toISOString();
+        const timestamp = new Date(Date.now() - (timeRange * 60 * 60 * 1000 * i) / 30);
         
         // Apply weather influence
-        reading.temperature = weatherData.temperature + (Math.random() - 0.5) * 5;
-        reading.dustLevel = Math.min(10, reading.dustLevel + weatherData.dustFactor * (Math.random() * 0.5));
+        const adjustedReading = {
+          ...reading,
+          id: `reading-${timestamp.getTime()}`,
+          timestamp,
+          temperature: weatherData.temperature + (Math.random() - 0.5) * 5,
+          dustLevel: Math.min(10, reading.dustLevel + weatherData.dustFactor * (Math.random() * 0.5)),
+        };
         
-        readings.push(reading);
+        readings.push(adjustedReading);
       }
 
       res.json({ readings: readings.reverse() });
@@ -129,7 +179,14 @@ export function registerRoutes(app: Express) {
       // Get implemented status from storage
       const implementedIds = storage.getImplementedRecommendations();
       const enrichedRecommendations = recommendations.map(rec => ({
-        ...rec,
+        id: rec.id,
+        timestamp: new Date(),
+        title: rec.title,
+        description: rec.description,
+        type: rec.type,
+        urgency: rec.urgency,
+        impactScore: rec.impactScore,
+        aiExplanation: rec.aiExplanation,
         implemented: implementedIds.has(rec.id)
       }));
 
@@ -161,13 +218,16 @@ export function registerRoutes(app: Express) {
       const alerts: Alert[] = [];
 
       // Critical efficiency alert
-      if (currentReading.efficiency < 50) {
+      if (currentReading.efficiencyPercent < 50) {
         alerts.push({
           id: "alert-efficiency-critical",
-          type: "error",
+          level: "error",
+          type: "efficiency",
           title: "Critical: Low Panel Efficiency",
-          message: `Current efficiency at ${currentReading.efficiency.toFixed(1)}%. Immediate cleaning recommended.`,
-          timestamp: new Date().toISOString(),
+          message: `Current efficiency at ${currentReading.efficiencyPercent.toFixed(1)}%. Immediate cleaning recommended.`,
+          details: "Efficiency has dropped below critical threshold",
+          timestamp: new Date(),
+          dismissed: false,
         });
       }
 
@@ -175,10 +235,13 @@ export function registerRoutes(app: Express) {
       if (currentReading.dustLevel > 7) {
         alerts.push({
           id: "alert-dust-high",
-          type: "warning",
+          level: "warning",
+          type: "dust",
           title: "High Dust Accumulation Detected",
           message: `Dust level at ${currentReading.dustLevel.toFixed(1)}/10. Schedule cleaning within 24 hours.`,
-          timestamp: new Date().toISOString(),
+          details: "Dust accumulation is affecting panel performance",
+          timestamp: new Date(),
+          dismissed: false,
         });
       }
 
@@ -186,10 +249,13 @@ export function registerRoutes(app: Express) {
       if (weatherData.dustFactor > 3) {
         alerts.push({
           id: "alert-weather-dust",
-          type: "warning",
+          level: "warning",
+          type: "weather",
           title: "Weather Alert: High Dust Risk",
           message: `Current weather conditions indicate high dust accumulation risk. Wind speed: ${weatherData.windSpeed.toFixed(1)} m/s`,
-          timestamp: new Date().toISOString(),
+          details: "Weather patterns suggest increased dust accumulation",
+          timestamp: new Date(),
+          dismissed: false,
         });
       }
 
@@ -197,10 +263,13 @@ export function registerRoutes(app: Express) {
       if (currentReading.temperature > 45) {
         alerts.push({
           id: "alert-temp-high",
-          type: "warning",
+          level: "warning",
+          type: "temperature",
           title: "High Temperature Warning",
           message: `Panel temperature at ${currentReading.temperature.toFixed(1)}°C. May affect efficiency.`,
-          timestamp: new Date().toISOString(),
+          details: "High temperature may reduce panel efficiency",
+          timestamp: new Date(),
+          dismissed: false,
         });
       }
 
@@ -246,8 +315,12 @@ export function registerRoutes(app: Express) {
       const historicalData: SensorReading[] = [];
       for (let i = 0; i < 30; i++) {
         const reading = simulator.generateReading();
-        reading.timestamp = new Date(Date.now() - (24 * 60 * 60 * 1000 * i) / 30).toISOString();
-        historicalData.push(reading);
+        const timestamp = new Date(Date.now() - (24 * 60 * 60 * 1000 * i) / 30);
+        historicalData.push({
+          ...reading,
+          id: `reading-${i}`,
+          timestamp,
+        });
       }
 
       // Cost analysis
@@ -282,8 +355,22 @@ export function registerRoutes(app: Express) {
       };
 
       const reportData = {
-        currentReading,
-        recommendations,
+        currentReading: {
+          ...currentReading,
+          id: 'current-reading',
+          timestamp: new Date(),
+        },
+        recommendations: recommendations.map(rec => ({
+          id: rec.id,
+          timestamp: new Date(),
+          type: rec.type,
+          title: rec.title,
+          description: rec.description,
+          urgency: rec.urgency,
+          impactScore: rec.impactScore,
+          aiExplanation: rec.aiExplanation,
+          implemented: false,
+        })),
         predictions,
         historicalData,
         costAnalysis,

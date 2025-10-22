@@ -44,8 +44,10 @@ export const alerts = pgTable("alerts", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   timestamp: timestamp("timestamp").notNull().defaultNow(),
   level: text("level").notNull(), // 'info' | 'warning' | 'error'
+  type: text("type").notNull(), // type of alert
+  title: text("title").notNull(), // alert title
   message: text("message").notNull(),
-  details: text("details").notNull(),
+  details: text("details"),
   dismissed: boolean("dismissed").notNull().default(false),
 });
 

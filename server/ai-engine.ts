@@ -19,12 +19,14 @@ interface PredictionResult {
 }
 
 interface RecommendationResult {
+  id: string;
   title: string;
   description: string;
   type: 'cleaning' | 'tilt_adjustment' | 'maintenance' | 'optimization';
   urgency: 'low' | 'medium' | 'high';
   impactScore: number;
   aiExplanation: string;
+  implemented: boolean;
 }
 
 interface WeatherData {
@@ -192,9 +194,9 @@ export class AIEngine {
       });
     }
 
-    return recommendations.map(rec => ({
+    return recommendations.map((rec, index) => ({
       ...rec,
-      id: `rec-${Math.random().toString(36).substring(2, 15)}`, // Assign a unique ID
+      id: `rec-${Date.now()}-${index}`, // Assign a unique ID
       implemented: false, // Default to not implemented
     })).sort((a, b) => {
       const urgencyWeight = { high: 3, medium: 2, low: 1 };
@@ -267,23 +269,19 @@ export class AIEngine {
   }
 
   // New method to generate predictions including weather data
-  generatePredictions(currentReading: SensorReading, weatherData?: WeatherData): Prediction {
-    const baseEfficiency = currentReading.efficiency;
+  generatePredictions(currentReading: any, weatherData?: WeatherData): {
+    id: string;
+    timestamp: Date;
+    predictedDate: Date;
+    predictedEfficiency: number;
+    degradationRisk: string;
+    confidenceScore: number;
+    factors: string;
+  } {
+    const baseEfficiency = currentReading.efficiencyPercent || currentReading.efficiency || 75;
     const dustImpact = currentReading.dustLevel * 2;
     const tempImpact = Math.max(0, (currentReading.temperature - 25) * 0.5);
     const weatherImpact = weatherData ? weatherData.dustFactor * 1.5 : 0;
-
-    // 7-day efficiency forecast
-    const forecast = Array.from({ length: 7 }, (_, i) => {
-      const dayDegradation = (dustImpact + tempImpact + weatherImpact) * (i + 1) * 0.1;
-      const predicted = Math.max(30, baseEfficiency - dayDegradation + (Math.random() - 0.5) * 3);
-
-      return {
-        date: new Date(Date.now() + i * 24 * 60 * 60 * 1000).toISOString(),
-        efficiency: Number(predicted.toFixed(1)),
-        confidence: 85 + Math.random() * 10,
-      };
-    });
 
     // Degradation risk calculation
     const riskScore = (dustImpact + tempImpact + weatherImpact) / 3;
@@ -298,13 +296,22 @@ export class AIEngine {
       Math.floor(10 - currentReading.dustLevel - (weatherData?.dustFactor || 0))
     );
 
+    const dayDegradation = (dustImpact + tempImpact + weatherImpact) * 0.5;
+    const predictedEfficiency = Math.max(30, baseEfficiency - dayDegradation);
+
     return {
-      forecast,
+      id: `pred-${Math.random().toString(36).substring(2, 15)}`,
+      timestamp: new Date(),
+      predictedDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      predictedEfficiency: Number(predictedEfficiency.toFixed(1)),
       degradationRisk,
-      nextCleaningDate: new Date(
-        Date.now() + daysUntilCleaning * 24 * 60 * 60 * 1000
-      ).toISOString(),
-      estimatedRecovery: Math.min(95, baseEfficiency + dustImpact + 5),
+      confidenceScore: 0.85 + Math.random() * 0.1,
+      factors: JSON.stringify({
+        dustImpact,
+        tempImpact,
+        weatherImpact,
+        baseEfficiency,
+      }),
     };
   }
 }

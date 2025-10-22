@@ -150,6 +150,7 @@ export class MemStorage implements IStorage {
       ...insertAlert,
       id,
       timestamp: new Date(),
+      details: insertAlert.details ?? null,
       dismissed: false,
     };
     this.alerts.set(id, alert);
@@ -181,6 +182,26 @@ export class MemStorage implements IStorage {
     };
     this.systemHealthRecords.set(id, health);
     return health;
+  }
+
+  // Helper methods for recommendation tracking
+  getImplementedRecommendations(): Set<string> {
+    const implemented = new Set<string>();
+    const entries = Array.from(this.recommendations.entries());
+    for (const [id, rec] of entries) {
+      if (rec.implemented) {
+        implemented.add(id);
+      }
+    }
+    return implemented;
+  }
+
+  markRecommendationImplemented(id: string): void {
+    const rec = this.recommendations.get(id);
+    if (rec) {
+      rec.implemented = true;
+      this.recommendations.set(id, rec);
+    }
   }
 }
 

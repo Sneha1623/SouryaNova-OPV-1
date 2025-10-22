@@ -123,6 +123,11 @@ export class SensorSimulator {
     return baseDust + randomDust;
   }
 
+  // Alias method for backward compatibility
+  generateReading() {
+    return this.generateSensorData();
+  }
+
   // Generate historical data for charts
   generateHistoricalData(hours: number): Array<{
     timestamp: Date;
