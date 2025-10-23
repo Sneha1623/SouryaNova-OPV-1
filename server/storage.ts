@@ -11,6 +11,8 @@ import {
   type InsertAlert,
   type SystemHealth,
   type InsertSystemHealth,
+  type AutoTiltSettings,
+  type InsertAutoTiltSettings,
   type PanelWithCurrentReading,
   type PanelDetail,
   type HealthScoreFactors,
@@ -57,6 +59,10 @@ export interface IStorage {
   getLatestSystemHealth(): Promise<SystemHealth | undefined>;
   createSystemHealth(health: InsertSystemHealth): Promise<SystemHealth>;
 
+  // Auto Tilt Settings
+  getAutoTiltSettings(): Promise<AutoTiltSettings | undefined>;
+  updateAutoTiltSettings(settings: Partial<InsertAutoTiltSettings>): Promise<AutoTiltSettings>;
+
   // Health Score Calculation
   calculateHealthScore(reading: SensorReading): HealthScoreFactors;
 }
@@ -68,6 +74,7 @@ export class MemStorage implements IStorage {
   private recommendations: Map<string, Recommendation>;
   private alerts: Map<string, Alert>;
   private systemHealthRecords: Map<string, SystemHealth>;
+  private autoTiltSettings: AutoTiltSettings | null;
 
   constructor() {
     this.panels = new Map();
@@ -76,9 +83,12 @@ export class MemStorage implements IStorage {
     this.recommendations = new Map();
     this.alerts = new Map();
     this.systemHealthRecords = new Map();
+    this.autoTiltSettings = null;
 
     // Initialize 200 panels
     this.initializePanels();
+    // Initialize default auto-tilt settings
+    this.initializeAutoTiltSettings();
   }
 
   private initializePanels() {
@@ -393,6 +403,40 @@ export class MemStorage implements IStorage {
     return health;
   }
 
+  // Initialize default auto-tilt settings
+  private initializeAutoTiltSettings(): void {
+    this.autoTiltSettings = {
+      id: randomUUID(),
+      enabled: false,
+      mode: 'time_based',
+      minTiltAngle: 15,
+      maxTiltAngle: 60,
+      adjustmentInterval: 60,
+      useWeatherData: true,
+      aggressiveness: 'moderate',
+      updatedAt: new Date(),
+    };
+  }
+
+  // Auto Tilt Settings
+  async getAutoTiltSettings(): Promise<AutoTiltSettings | undefined> {
+    return this.autoTiltSettings ?? undefined;
+  }
+
+  async updateAutoTiltSettings(settings: Partial<InsertAutoTiltSettings>): Promise<AutoTiltSettings> {
+    if (!this.autoTiltSettings) {
+      this.initializeAutoTiltSettings();
+    }
+    
+    this.autoTiltSettings = {
+      ...this.autoTiltSettings!,
+      ...settings,
+      updatedAt: new Date(),
+    };
+    
+    return this.autoTiltSettings;
+  }
+
   // Health Score Calculation
   calculateHealthScore(reading: SensorReading): HealthScoreFactors {
     // Defensive checks for NaN values
@@ -638,6 +682,15 @@ class StorageDelegator implements IStorage {
 
   async createSystemHealth(health: InsertSystemHealth) {
     return this.activeStorage.createSystemHealth(health);
+  }
+
+  // Auto Tilt Settings
+  async getAutoTiltSettings() {
+    return this.activeStorage.getAutoTiltSettings();
+  }
+
+  async updateAutoTiltSettings(settings: Partial<InsertAutoTiltSettings>) {
+    return this.activeStorage.updateAutoTiltSettings(settings);
   }
 
   // Health Score Calculation

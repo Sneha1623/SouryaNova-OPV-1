@@ -9,6 +9,7 @@ import {
   recommendations,
   alerts,
   systemHealth,
+  autoTiltSettings,
   type Panel,
   type InsertPanel,
   type SensorReading,
@@ -21,6 +22,8 @@ import {
   type InsertAlert,
   type SystemHealth,
   type InsertSystemHealth,
+  type AutoTiltSettings,
+  type InsertAutoTiltSettings,
   type PanelWithCurrentReading,
   type PanelDetail,
   type HealthScoreFactors,
@@ -410,6 +413,65 @@ export class DbStorage implements IStorage {
       })
       .returning();
     return result[0];
+  }
+
+  // ======================
+  // AUTO TILT SETTINGS
+  // ======================
+
+  async getAutoTiltSettings(): Promise<AutoTiltSettings | undefined> {
+    const result = await db
+      .select()
+      .from(autoTiltSettings)
+      .limit(1);
+    
+    if (result.length === 0) {
+      const defaultSettings: InsertAutoTiltSettings = {
+        enabled: false,
+        mode: 'time_based',
+        minTiltAngle: 15,
+        maxTiltAngle: 60,
+        adjustmentInterval: 60,
+        useWeatherData: true,
+        aggressiveness: 'moderate',
+      };
+      return this.updateAutoTiltSettings(defaultSettings);
+    }
+    
+    return result[0];
+  }
+
+  async updateAutoTiltSettings(settings: Partial<InsertAutoTiltSettings>): Promise<AutoTiltSettings> {
+    const existing = await db.select().from(autoTiltSettings).limit(1);
+    
+    if (existing.length === 0) {
+      const id = randomUUID();
+      const result = await db
+        .insert(autoTiltSettings)
+        .values({
+          id,
+          enabled: settings.enabled ?? false,
+          mode: settings.mode ?? 'time_based',
+          minTiltAngle: settings.minTiltAngle ?? 15,
+          maxTiltAngle: settings.maxTiltAngle ?? 60,
+          adjustmentInterval: settings.adjustmentInterval ?? 60,
+          useWeatherData: settings.useWeatherData ?? true,
+          aggressiveness: settings.aggressiveness ?? 'moderate',
+          updatedAt: new Date(),
+        })
+        .returning();
+      return result[0];
+    } else {
+      const result = await db
+        .update(autoTiltSettings)
+        .set({
+          ...settings,
+          updatedAt: new Date(),
+        })
+        .where(eq(autoTiltSettings.id, existing[0].id))
+        .returning();
+      return result[0];
+    }
   }
 
   // ======================
