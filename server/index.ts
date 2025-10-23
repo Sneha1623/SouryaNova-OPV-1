@@ -2,6 +2,8 @@ import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 import { createServer } from "http";
+import { wokwiSimulator } from "./wokwi-integration";
+import { RealtimeWebSocketServer } from "./websocket-server";
 
 const app = express();
 app.use(express.json());
@@ -38,8 +40,24 @@ app.use((req, res, next) => {
 });
 
 (async () => {
+  // Initialize PostgreSQL Database
+  const { initializeDatabase } = await import('./db');
+  try {
+    await initializeDatabase();
+  } catch (error) {
+    log('⚠️ Database initialization failed, continuing with in-memory storage');
+  }
+  
+  // Initialize Wokwi IoT Simulator
+  log('🚀 Starting Wokwi IoT Simulator...');
+  await wokwiSimulator.connect();
+  
   registerRoutes(app);
   const server = createServer(app);
+  
+  // Initialize WebSocket server for real-time updates
+  const wsServer = new RealtimeWebSocketServer(server);
+  log('📡 WebSocket server initialized for real-time streaming');
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     const status = err.status || err.statusCode || 500;

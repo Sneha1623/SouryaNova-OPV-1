@@ -3,15 +3,27 @@ import { MetricCard } from "@/components/metric-card";
 import { EfficiencyGauge } from "@/components/efficiency-gauge";
 import { TimeSeriesChart } from "@/components/time-series-chart";
 import { AlertBanner } from "@/components/alert-banner";
-import { Zap, Sun, Thermometer, Droplets } from "lucide-react";
+import { Zap, Sun, Thermometer, Droplets, Wifi, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { RefreshCw, Download } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import type { DashboardStats, HistoricalData } from "@shared/schema";
+import { useWebSocket } from "@/hooks/use-websocket";
+import { useEffect } from "react";
 
 export default function Dashboard() {
   const { data: stats, isLoading: statsLoading, refetch } = useQuery<DashboardStats>({
     queryKey: ["/api/dashboard/stats"],
   });
+  
+  const { isConnected: wsConnected, latestData } = useWebSocket();
+  
+  // Auto-refresh when new real-time data arrives
+  useEffect(() => {
+    if (latestData) {
+      refetch();
+    }
+  }, [latestData, refetch]);
 
   const { data: historicalData, isLoading: historyLoading } = useQuery<HistoricalData>({
     queryKey: ["/api/dashboard/history"],
@@ -56,9 +68,15 @@ export default function Dashboard() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Dashboard</h1>
-          <p className="text-sm text-muted-foreground">
-            Real-time solar panel monitoring and performance analytics
-          </p>
+          <div className="flex items-center gap-2 mt-1">
+            <p className="text-sm text-muted-foreground">
+              Real-time solar panel monitoring and performance analytics
+            </p>
+            <Badge variant={wsConnected ? "default" : "secondary"} className="gap-1">
+              {wsConnected ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
+              {wsConnected ? "Live" : "Offline"}
+            </Badge>
+          </div>
         </div>
         <div className="flex gap-2">
           <Button

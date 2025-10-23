@@ -1,6 +1,7 @@
 
 import type { Express, Request, Response } from "express";
 import { sensorSimulator } from "./sensor-simulator";
+import { wokwiSimulator } from "./wokwi-integration";
 import { AIEngine } from "./ai-engine";
 import { storage } from "./storage";
 import { pdfGenerator } from "./pdf-generator";
@@ -138,7 +139,7 @@ export function registerRoutes(app: Express) {
     }
   });
 
-  // Generate sensor reading for a specific panel
+  // Generate sensor reading for a specific panel (Using Wokwi Simulator)
   app.post("/api/panels/:id/reading", async (req: Request, res: Response) => {
     try {
       const { id } = req.params;
@@ -148,21 +149,26 @@ export function registerRoutes(app: Express) {
         return res.status(404).json({ error: "Panel not found" });
       }
 
-      const weatherData = await fetchWeatherData();
-      const sensorData = sensorSimulator.generateSensorData(id);
+      // Get real-time data from Wokwi IoT Simulator
+      const wokwiData = wokwiSimulator.getSensorData(id);
       
-      // Apply weather influence
-      sensorData.temperature = weatherData.temperature + (Math.random() - 0.5) * 3;
-      sensorData.dustLevel = Math.min(10, sensorData.dustLevel + weatherData.dustFactor * 0.3);
+      if (!wokwiData) {
+        return res.status(503).json({ error: "Wokwi simulator not ready" });
+      }
+
+      const weatherData = await fetchWeatherData();
+      
+      // Calculate efficiency from hardware data
+      const efficiencyPercent = (wokwiData.energyOutput / 250) * 100;
 
       const reading = await storage.createReading({
         panelId: id,
-        energyOutput: sensorData.energyOutput,
-        sunlightIntensity: sensorData.sunlightIntensity,
-        temperature: sensorData.temperature,
-        dustLevel: sensorData.dustLevel,
-        tiltAngle: sensorData.tiltAngle,
-        efficiencyPercent: sensorData.efficiencyPercent,
+        energyOutput: wokwiData.energyOutput,
+        sunlightIntensity: wokwiData.sunlightIntensity,
+        temperature: wokwiData.temperature,
+        dustLevel: wokwiData.dustLevel,
+        tiltAngle: wokwiData.tiltAngle,
+        efficiencyPercent: Math.min(100, Math.max(0, efficiencyPercent)),
       });
 
       res.json(reading);
@@ -170,6 +176,15 @@ export function registerRoutes(app: Express) {
       console.error('Error creating panel reading:', error);
       res.status(500).json({ error: "Failed to create panel reading" });
     }
+  });
+
+  // Get real-time Wokwi simulator status
+  app.get("/api/wokwi/status", (req: Request, res: Response) => {
+    res.json({
+      connected: wokwiSimulator.isSimulatorConnected(),
+      timestamp: new Date().toISOString(),
+      message: "Wokwi IoT Simulator Status",
+    });
   });
 
   // Generate readings for all panels
