@@ -55,7 +55,7 @@ export default function Dashboard() {
     );
   }
 
-  if (!stats) return null;
+  if (!stats || !stats.currentReading) return null;
 
   const getEfficiencyStatus = (efficiency: number) => {
     if (efficiency >= 75) return "success";

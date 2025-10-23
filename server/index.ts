@@ -59,6 +59,12 @@ app.use((req, res, next) => {
   const wsServer = new RealtimeWebSocketServer(server);
   log('📡 WebSocket server initialized for real-time streaming');
 
+  // Initialize auto-persist service for continuous data saving
+  const { autoPersistService } = await import('./auto-persist-service');
+  autoPersistService.setWebSocketServer(wsServer);
+  await autoPersistService.start();
+  log('💾 Auto-persist service started - saving sensor data every 2 seconds');
+
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     const status = err.status || err.statusCode || 500;
     const message = err.message || "Internal Server Error";

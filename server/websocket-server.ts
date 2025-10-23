@@ -82,6 +82,17 @@ export class RealtimeWebSocketServer {
     });
   }
 
+  // Public method to broadcast custom data
+  broadcast(data: any): void {
+    const message = JSON.stringify(data);
+
+    this.clients.forEach((client) => {
+      if (client.readyState === WebSocket.OPEN) {
+        client.send(message);
+      }
+    });
+  }
+
   getConnectedClientsCount(): number {
     return this.clients.size;
   }

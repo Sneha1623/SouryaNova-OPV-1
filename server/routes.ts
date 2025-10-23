@@ -77,12 +77,15 @@ export function registerRoutes(app: Express) {
         else if (rand < 0.07) status = 'offline';
         else if (rand < 0.08) status = 'damaged';
 
-        await storage.createPanel({
+        const panel = await storage.createPanel({
           panelNumber: i,
           location,
-          status,
-          installedAt: new Date(Date.now() - Math.random() * 365 * 24 * 60 * 60 * 1000), // Random date within last year
         });
+        
+        // Update status if not active
+        if (status !== 'active') {
+          await storage.updatePanelStatus(panel.id, status);
+        }
       }
 
       res.json({ 
@@ -482,7 +485,6 @@ export function registerRoutes(app: Express) {
         }
         
         const recommendations = aiEngine.generateRecommendations(latestReading, weatherData);
-        const implementedIds = storage.getImplementedRecommendations();
         
         const enrichedRecommendations = recommendations.map(rec => ({
           id: rec.id,
@@ -494,7 +496,7 @@ export function registerRoutes(app: Express) {
           urgency: rec.urgency,
           impactScore: rec.impactScore,
           aiExplanation: rec.aiExplanation,
-          implemented: implementedIds.has(rec.id)
+          implemented: false // AI-generated recommendations start as not implemented
         }));
 
         res.json({ recommendations: enrichedRecommendations });
@@ -513,7 +515,6 @@ export function registerRoutes(app: Express) {
         };
         
         const recommendations = aiEngine.generateRecommendations(farmReading, weatherData);
-        const implementedIds = storage.getImplementedRecommendations();
         
         const enrichedRecommendations = recommendations.map(rec => ({
           id: rec.id,
@@ -525,7 +526,7 @@ export function registerRoutes(app: Express) {
           urgency: rec.urgency,
           impactScore: rec.impactScore,
           aiExplanation: rec.aiExplanation,
-          implemented: implementedIds.has(rec.id)
+          implemented: false // AI-generated recommendations start as not implemented
         }));
 
         res.json({ recommendations: enrichedRecommendations });
@@ -536,10 +537,10 @@ export function registerRoutes(app: Express) {
     }
   });
 
-  app.patch("/api/recommendations/:id/implement", (req: Request, res: Response) => {
+  app.patch("/api/recommendations/:id/implement", async (req: Request, res: Response) => {
     try {
       const id = req.params.id;
-      storage.markRecommendationImplemented(id);
+      await storage.updateRecommendationImplemented(id, true);
       res.json({ success: true, message: "Recommendation marked as implemented" });
     } catch (error) {
       res.status(500).json({ error: "Failed to implement recommendation" });
