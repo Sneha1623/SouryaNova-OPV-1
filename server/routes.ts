@@ -727,6 +727,31 @@ export function registerRoutes(app: Express) {
   });
 
   //==============================================
+  // AUTO TILT SETTINGS
+  //==============================================
+
+  app.get("/api/settings/auto-tilt", async (req: Request, res: Response) => {
+    try {
+      const settings = await storage.getAutoTiltSettings();
+      res.json(settings);
+    } catch (error) {
+      console.error('Error fetching auto-tilt settings:', error);
+      res.status(500).json({ error: "Failed to fetch auto-tilt settings" });
+    }
+  });
+
+  app.put("/api/settings/auto-tilt", async (req: Request, res: Response) => {
+    try {
+      const settings = req.body;
+      const updated = await storage.updateAutoTiltSettings(settings);
+      res.json(updated);
+    } catch (error) {
+      console.error('Error updating auto-tilt settings:', error);
+      res.status(500).json({ error: "Failed to update auto-tilt settings" });
+    }
+  });
+
+  //==============================================
   // COST-BENEFIT ANALYSIS
   //==============================================
 
