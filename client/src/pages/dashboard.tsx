@@ -3,6 +3,7 @@ import { MetricCard } from "@/components/metric-card";
 import { EfficiencyGauge } from "@/components/efficiency-gauge";
 import { TimeSeriesChart } from "@/components/time-series-chart";
 import { AlertBanner } from "@/components/alert-banner";
+import { RealTimeSensorMonitor } from "@/components/real-time-sensor-monitor";
 import { Zap, Sun, Thermometer, Droplets, Wifi, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { RefreshCw, Download } from "lucide-react";
@@ -108,6 +109,8 @@ export default function Dashboard() {
           ))}
         </div>
       )}
+
+      <RealTimeSensorMonitor />
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <MetricCard

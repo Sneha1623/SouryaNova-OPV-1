@@ -3,6 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { useQuery } from "@tanstack/react-query";
 import { useWebSocket } from "@/hooks/use-websocket";
+import { useEffect } from "react";
 import { Activity, Zap, Sun, Thermometer, Droplets, TrendingUp, Brain } from "lucide-react";
 import type { SensorReading } from "@shared/schema";
 
@@ -20,6 +21,12 @@ export function RealTimeSensorMonitor() {
   }>({
     queryKey: ['/api/predictions/forecast'],
   });
+
+  useEffect(() => {
+    if (latestData) {
+      refetch();
+    }
+  }, [latestData, refetch]);
 
   if (!latestReading) {
     return (
