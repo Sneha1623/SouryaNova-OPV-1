@@ -76,6 +76,19 @@ export const systemHealth = pgTable("system_health", {
   diagnosticMessage: text("diagnostic_message"),
 });
 
+// Auto Tilt Settings Schema
+export const autoTiltSettings = pgTable("auto_tilt_settings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  enabled: boolean("enabled").notNull().default(false),
+  mode: text("mode").notNull().default('time_based'), // 'time_based' | 'ai_optimized' | 'manual'
+  minTiltAngle: real("min_tilt_angle").notNull().default(15), // minimum angle in degrees
+  maxTiltAngle: real("max_tilt_angle").notNull().default(60), // maximum angle in degrees
+  adjustmentInterval: integer("adjustment_interval").notNull().default(60), // minutes
+  useWeatherData: boolean("use_weather_data").notNull().default(true),
+  aggressiveness: text("aggressiveness").notNull().default('moderate'), // 'conservative' | 'moderate' | 'aggressive'
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
 // Insert Schemas
 export const insertPanelSchema = createInsertSchema(panels).omit({
   id: true,
@@ -111,6 +124,11 @@ export const insertSystemHealthSchema = createInsertSchema(systemHealth).omit({
   timestamp: true,
 });
 
+export const insertAutoTiltSettingsSchema = createInsertSchema(autoTiltSettings).omit({
+  id: true,
+  updatedAt: true,
+});
+
 // TypeScript Types
 export type Panel = typeof panels.$inferSelect;
 export type InsertPanel = z.infer<typeof insertPanelSchema>;
@@ -129,6 +147,9 @@ export type InsertAlert = z.infer<typeof insertAlertSchema>;
 
 export type SystemHealth = typeof systemHealth.$inferSelect;
 export type InsertSystemHealth = z.infer<typeof insertSystemHealthSchema>;
+
+export type AutoTiltSettings = typeof autoTiltSettings.$inferSelect;
+export type InsertAutoTiltSettings = z.infer<typeof insertAutoTiltSettingsSchema>;
 
 // Extended Types with Relations
 export type PanelWithCurrentReading = Panel & {
