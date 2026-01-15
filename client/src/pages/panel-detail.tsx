@@ -194,20 +194,18 @@ export default function PanelDetailPage() {
               </CardContent>
             </Card>
 
-            <Card className={cn(latestReading.dustLevel >= 70 && "border-destructive")}>
+            <Card>
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm text-muted-foreground uppercase flex items-center gap-2">
-                  <Droplets className="h-4 w-4" />
-                  Dust Level
+                  <Activity className="h-4 w-4" />
+                  Current Level
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <p className={cn("text-3xl font-bold font-mono", latestReading.dustLevel >= 70 ? "text-destructive" : "text-foreground")} data-testid="text-dust-level">
-                  {latestReading.dustLevel.toFixed(1)}%
+                <p className="text-3xl font-bold font-mono" data-testid="text-current-level">
+                  {latestReading.currentLevelMA?.toFixed(1) || "0.0"} mA
                 </p>
-                <p className="text-sm text-muted-foreground">
-                  {latestReading.dustLevel >= 70 ? 'Warning: High' : 'Normal'}
-                </p>
+                <p className="text-sm text-muted-foreground">Real-time</p>
               </CardContent>
             </Card>
           </>
@@ -258,6 +256,10 @@ export default function PanelDetailPage() {
                       <span className={cn("font-semibold font-mono", latestReading.dustLevel >= 70 ? "text-destructive" : "text-foreground")}>
                         {latestReading.dustLevel.toFixed(1)}%
                       </span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-muted-foreground">Current Level</span>
+                      <span className="font-semibold font-mono">{latestReading.currentLevelMA?.toFixed(1) || "0.0"} mA</span>
                     </div>
                     <div className="flex justify-between items-center">
                       <span className="text-muted-foreground">Tilt Angle</span>

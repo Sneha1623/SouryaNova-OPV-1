@@ -103,6 +103,7 @@ export function registerRoutes(app: Express) {
   //==============================================
   const BLYNK_TOKEN = "a-g0bQ4pZWknhT_DZZDSDrqWpYq1Q4CK";
   let lastDustLevel = 0;
+  let lastCurrentLevelMA = 0;
 
   setInterval(async () => {
     try {
@@ -116,9 +117,18 @@ export function registerRoutes(app: Express) {
           lastDustLevel = dustLevel;
 
           // 2. Logic for automatic cleaning control (v0)
-          // Threshold is 70% as per previous state but confirming 1-sec polling requirement
           const cleaningState = dustLevel >= 70 ? "1" : "0";
           await fetch(`https://blynk.cloud/external/api/update?token=${BLYNK_TOKEN}&v0=${cleaningState}`);
+        }
+      }
+
+      // 3. Get current level (v2)
+      const currentResponse = await fetch(`https://blynk.cloud/external/api/get?token=${BLYNK_TOKEN}&v2`);
+      if (currentResponse.ok) {
+        const currentVal = await currentResponse.text();
+        const currentLevel = parseFloat(currentVal);
+        if (!isNaN(currentLevel)) {
+          lastCurrentLevelMA = currentLevel;
         }
       }
     } catch (error) {
@@ -163,9 +173,10 @@ export function registerRoutes(app: Express) {
         return res.status(404).json({ error: "Panel not found" });
       }
 
-      // Use the last polled dust level instead of a new fetch to be more efficient
+      // Use the last polled levels instead of a new fetch to be more efficient
       if (panelDetail.currentReading) {
         panelDetail.currentReading.dustLevel = lastDustLevel;
+        (panelDetail.currentReading as any).currentLevelMA = lastCurrentLevelMA;
       }
 
       res.json(panelDetail);

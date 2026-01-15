@@ -26,6 +26,7 @@ type Panel = {
     efficiencyPercent: number;
     temperature: number;
     dustLevel: number;
+    currentLevelMA: number;
   };
 };
 
@@ -320,7 +321,13 @@ export default function PanelsPage() {
                         <div>
                           <p className="text-xs text-muted-foreground">Dust</p>
                           <p className="text-sm font-semibold font-mono">
-                            {panel.currentReading.dustLevel.toFixed(1)}/10
+                            {panel.currentReading.dustLevel.toFixed(1)}%
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-muted-foreground">Current</p>
+                          <p className="text-sm font-semibold font-mono">
+                            {panel.currentReading.currentLevelMA?.toFixed(1) || "0.0"}mA
                           </p>
                         </div>
                       </div>

@@ -26,6 +26,7 @@ export const sensorReadings = pgTable("sensor_readings", {
   dustLevel: real("dust_level").notNull(), // Scale 0-10
   tiltAngle: real("tilt_angle").notNull(), // in degrees
   efficiencyPercent: real("efficiency_percent").notNull(), // calculated efficiency %
+  currentLevelMA: real("current_level_ma").notNull().default(0), // in mA
 });
 
 // AI Prediction Schema - Forecasted performance per panel
