@@ -130,9 +130,37 @@ export function registerRoutes(app: Express) {
     try {
       const { id } = req.params;
       const panelDetail = await storage.getPanelDetail(id);
-      
+
       if (!panelDetail) {
         return res.status(404).json({ error: "Panel not found" });
+      }
+
+      // Fetch external dust level for this panel
+      try {
+        const dustResponse = await fetch("https://blynk.cloud/external/api/get?token=a-g0bQ4pZWknhT_DZZDSDrqWpYq1Q4CK&v1");
+        if (dustResponse.ok) {
+          const dustVal = await dustResponse.text();
+          const dustLevel = parseFloat(dustVal);
+
+          if (!isNaN(dustLevel)) {
+            // Update the panel's current reading with the real dust level
+            if (panelDetail.currentReading) {
+              panelDetail.currentReading.dustLevel = dustLevel;
+
+              // Logic for automatic cleaning
+              const token = "a-g0bQ4pZWknhT_DZZDSDrqWpYq1Q4CK";
+              if (dustLevel >= 70) {
+                // Start cleaning
+                await fetch(`https://blynk.cloud/external/api/update?token=${token}&v0=1`);
+              } else {
+                // Stop cleaning
+                await fetch(`https://blynk.cloud/external/api/update?token=${token}&v0=0`);
+              }
+            }
+          }
+        }
+      } catch (dustError) {
+        console.error("Error fetching/updating dust level:", dustError);
       }
 
       res.json(panelDetail);
