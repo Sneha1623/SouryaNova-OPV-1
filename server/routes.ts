@@ -104,6 +104,7 @@ export function registerRoutes(app: Express) {
   const BLYNK_TOKEN = "a-g0bQ4pZWknhT_DZZDSDrqWpYq1Q4CK";
   let lastDustLevel = 0;
   let lastCurrentLevelMA = 0;
+  let lastEnergyOutput = 0;
 
   setInterval(async () => {
     try {
@@ -129,6 +130,16 @@ export function registerRoutes(app: Express) {
         const currentLevel = parseFloat(currentVal);
         if (!isNaN(currentLevel)) {
           lastCurrentLevelMA = currentLevel;
+        }
+      }
+
+      // 4. Get energy output (v3)
+      const energyResponse = await fetch(`https://blynk.cloud/external/api/get?token=${BLYNK_TOKEN}&v3`);
+      if (energyResponse.ok) {
+        const energyVal = await energyResponse.text();
+        const energyOutput = parseFloat(energyVal);
+        if (!isNaN(energyOutput)) {
+          lastEnergyOutput = energyOutput;
         }
       }
     } catch (error) {
@@ -177,6 +188,7 @@ export function registerRoutes(app: Express) {
       if (panelDetail.currentReading) {
         panelDetail.currentReading.dustLevel = lastDustLevel;
         (panelDetail.currentReading as any).currentLevelMA = lastCurrentLevelMA;
+        panelDetail.currentReading.energyOutput = lastEnergyOutput;
       }
 
       res.json(panelDetail);
@@ -210,10 +222,10 @@ export function registerRoutes(app: Express) {
 
       const reading = await storage.createReading({
         panelId: id,
-        energyOutput: wokwiData.energyOutput,
+        energyOutput: lastEnergyOutput,
         sunlightIntensity: wokwiData.sunlightIntensity,
         temperature: wokwiData.temperature,
-        dustLevel: wokwiData.dustLevel,
+        dustLevel: lastDustLevel,
         tiltAngle: wokwiData.tiltAngle,
         efficiencyPercent: Math.min(100, Math.max(0, efficiencyPercent)),
         currentLevelMA: lastCurrentLevelMA,
