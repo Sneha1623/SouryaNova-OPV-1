@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRoute, Link } from "wouter";
-import { ArrowLeft, Activity, Zap, Thermometer, Wind, AlertCircle, TrendingUp } from "lucide-react";
+import { ArrowLeft, Activity, Zap, Thermometer, Wind, AlertCircle, TrendingUp, Droplets } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
