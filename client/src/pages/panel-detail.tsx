@@ -192,9 +192,36 @@ export default function PanelDetailPage() {
                 </p>
               </CardContent>
             </Card>
+
+            <Card className={cn(latestReading.dustLevel >= 70 && "border-destructive")}>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm text-muted-foreground uppercase flex items-center gap-2">
+                  <Droplets className="h-4 w-4" />
+                  Dust Level
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className={cn("text-3xl font-bold font-mono", latestReading.dustLevel >= 70 ? "text-destructive" : "text-foreground")} data-testid="text-dust-level">
+                  {latestReading.dustLevel.toFixed(1)}%
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {latestReading.dustLevel >= 70 ? 'Warning: High' : 'Normal'}
+                </p>
+              </CardContent>
+            </Card>
           </>
         )}
       </div>
+
+      {latestReading && latestReading.dustLevel >= 70 && (
+        <div className="p-4 bg-destructive/10 border border-destructive/20 rounded-lg flex items-center gap-3 text-destructive animate-pulse" data-testid="warning-dust-cleaning">
+          <AlertCircle className="h-5 w-5" />
+          <div>
+            <p className="font-semibold">Automatic Cleaning Initiated</p>
+            <p className="text-sm">Dust level is at {latestReading.dustLevel.toFixed(1)}%. Cleaning in progress.</p>
+          </div>
+        </div>
+      )}
 
       <Tabs defaultValue="overview" className="flex-1">
         <TabsList className="grid w-full grid-cols-4">
@@ -227,7 +254,9 @@ export default function PanelDetailPage() {
                     </div>
                     <div className="flex justify-between items-center">
                       <span className="text-muted-foreground">Dust Level</span>
-                      <span className="font-semibold font-mono">{latestReading.dustLevel.toFixed(1)} / 10</span>
+                      <span className={cn("font-semibold font-mono", latestReading.dustLevel >= 70 ? "text-destructive" : "text-foreground")}>
+                        {latestReading.dustLevel.toFixed(1)}%
+                      </span>
                     </div>
                     <div className="flex justify-between items-center">
                       <span className="text-muted-foreground">Tilt Angle</span>
