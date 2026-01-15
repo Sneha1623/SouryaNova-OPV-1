@@ -99,6 +99,34 @@ export function registerRoutes(app: Express) {
   });
 
   //==============================================
+  // BLYNK POLLING SERVICE
+  //==============================================
+  const BLYNK_TOKEN = "a-g0bQ4pZWknhT_DZZDSDrqWpYq1Q4CK";
+  let lastDustLevel = 0;
+
+  setInterval(async () => {
+    try {
+      // 1. Get dust level (v1)
+      const dustResponse = await fetch(`https://blynk.cloud/external/api/get?token=${BLYNK_TOKEN}&v1`);
+      if (dustResponse.ok) {
+        const dustVal = await dustResponse.text();
+        const dustLevel = parseFloat(dustVal);
+
+        if (!isNaN(dustLevel)) {
+          lastDustLevel = dustLevel;
+
+          // 2. Logic for automatic cleaning control (v0)
+          // Threshold is 70% as per previous state but confirming 1-sec polling requirement
+          const cleaningState = dustLevel >= 70 ? "1" : "0";
+          await fetch(`https://blynk.cloud/external/api/update?token=${BLYNK_TOKEN}&v0=${cleaningState}`);
+        }
+      }
+    } catch (error) {
+      // Silently handle polling errors
+    }
+  }, 1000); // 1-second interval as requested
+
+  //==============================================
   // PANEL MANAGEMENT ROUTES
   //==============================================
 
@@ -135,32 +163,9 @@ export function registerRoutes(app: Express) {
         return res.status(404).json({ error: "Panel not found" });
       }
 
-      // Fetch external dust level for this panel
-      try {
-        const dustResponse = await fetch("https://blynk.cloud/external/api/get?token=a-g0bQ4pZWknhT_DZZDSDrqWpYq1Q4CK&v1");
-        if (dustResponse.ok) {
-          const dustVal = await dustResponse.text();
-          const dustLevel = parseFloat(dustVal);
-
-          if (!isNaN(dustLevel)) {
-            // Update the panel's current reading with the real dust level
-            if (panelDetail.currentReading) {
-              panelDetail.currentReading.dustLevel = dustLevel;
-
-              // Logic for automatic cleaning
-              const token = "a-g0bQ4pZWknhT_DZZDSDrqWpYq1Q4CK";
-              if (dustLevel >= 70) {
-                // Start cleaning
-                await fetch(`https://blynk.cloud/external/api/update?token=${token}&v0=1`);
-              } else {
-                // Stop cleaning
-                await fetch(`https://blynk.cloud/external/api/update?token=${token}&v0=0`);
-              }
-            }
-          }
-        }
-      } catch (dustError) {
-        console.error("Error fetching/updating dust level:", dustError);
+      // Use the last polled dust level instead of a new fetch to be more efficient
+      if (panelDetail.currentReading) {
+        panelDetail.currentReading.dustLevel = lastDustLevel;
       }
 
       res.json(panelDetail);
