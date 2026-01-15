@@ -43,15 +43,16 @@ export const getQueryFn: <T>(options: {
 
 export const queryClient = new QueryClient({
   defaultOptions: {
-    queries: {
-      queryFn: getQueryFn({ on401: "throw" }),
-      refetchInterval: 60000, // Refetch every 1 minute
-      refetchOnWindowFocus: false,
-      staleTime: 30000, // Data is stale after 30 seconds
-      retry: false,
-    },
+      queries: {
+        queryFn: getQueryFn({ on401: "throw" }),
+        refetchInterval: 1000, // Real-time 1-second polling for critical monitoring
+        refetchOnWindowFocus: true,
+        staleTime: 0, // Ensure data is always considered stale for fresh polling
+        gcTime: 1000 * 60 * 5,
+        retry: 2,
+      },
     mutations: {
-      retry: false,
+      retry: 1,
     },
   },
 });
