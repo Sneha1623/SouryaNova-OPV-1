@@ -216,6 +216,7 @@ export function registerRoutes(app: Express) {
         dustLevel: wokwiData.dustLevel,
         tiltAngle: wokwiData.tiltAngle,
         efficiencyPercent: Math.min(100, Math.max(0, efficiencyPercent)),
+        currentLevelMA: lastCurrentLevelMA,
       });
 
       res.json(reading);
@@ -255,6 +256,7 @@ export function registerRoutes(app: Express) {
           dustLevel: sensorData.dustLevel,
           tiltAngle: sensorData.tiltAngle,
           efficiencyPercent: sensorData.efficiencyPercent,
+          currentLevelMA: 0,
         });
 
         createdReadings.push(reading);
@@ -406,6 +408,7 @@ export function registerRoutes(app: Express) {
             dustLevel: Math.min(10, sensorData.dustLevel + weatherData.dustFactor * 0.5),
             tiltAngle: 32,
             efficiencyPercent: sensorData.efficiencyPercent,
+            currentLevelMA: 0,
           });
         }
 
