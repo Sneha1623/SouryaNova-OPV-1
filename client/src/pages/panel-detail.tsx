@@ -194,6 +194,23 @@ export default function PanelDetailPage() {
               </CardContent>
             </Card>
 
+            <Card className={cn(latestReading.dustLevel >= 70 && "border-destructive")}>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm text-muted-foreground uppercase flex items-center gap-2">
+                  <Droplets className="h-4 w-4" />
+                  Dust Level
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className={cn("text-3xl font-bold font-mono", latestReading.dustLevel >= 70 ? "text-destructive" : "text-foreground")} data-testid="text-dust-level">
+                  {latestReading.dustLevel.toFixed(1)}%
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {latestReading.dustLevel >= 70 ? 'Warning: High' : 'Normal'}
+                </p>
+              </CardContent>
+            </Card>
+
             <Card>
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm text-muted-foreground uppercase flex items-center gap-2">
