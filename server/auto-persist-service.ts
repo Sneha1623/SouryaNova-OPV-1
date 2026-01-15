@@ -40,7 +40,7 @@ export class AutoPersistService {
       } finally {
         this.isPersisting = false;
       }
-    }, 2000); // 2-second real-time updates
+    }, 30000); // 30-second interval to reduce CPU load
 
     console.log('✅ Auto-persist service started - saving data every 2 seconds');
   }

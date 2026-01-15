@@ -196,7 +196,7 @@ export class MemStorage implements IStorage {
     const recentReadings = Array.from(this.sensorReadings.values())
       .filter(r => r.panelId === id)
       .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
-      .slice(0, 20);
+      .slice(0, 10); // Reduced from 20 to 10 for faster loading
 
     const predictions = Array.from(this.predictions.values())
       .filter(p => p.panelId === id)

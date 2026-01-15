@@ -91,7 +91,7 @@ export class WokwiSimulator extends EventEmitter {
         // Emit real-time event
         this.emit('sensorData', sensorData);
       }
-    }, 2000); // Real IoT update frequency
+    }, 10000); // Update every 10 seconds instead of 2 seconds to reduce CPU load
   }
 
   // Get current sensor reading for a panel
