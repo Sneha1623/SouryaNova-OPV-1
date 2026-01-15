@@ -27,6 +27,7 @@ export default function PanelDetailPage() {
   const { data: panelData, isLoading, error } = useQuery<any>({
     queryKey: [`/api/panels/${panelId}`],
     enabled: !!panelId,
+    refetchInterval: 1000, // Refetch every 1 second for real-time dust level
   });
 
   const { data: historyData } = useQuery<{ readings: any[] }>({

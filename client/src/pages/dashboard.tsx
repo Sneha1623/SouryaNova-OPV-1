@@ -15,6 +15,7 @@ import { useEffect } from "react";
 export default function Dashboard() {
   const { data: stats, isLoading: statsLoading, refetch } = useQuery<DashboardStats>({
     queryKey: ["/api/dashboard/stats"],
+    refetchInterval: 1000, // Refetch every 1 second for real-time dashboard updates
   });
   
   const { isConnected: wsConnected, latestData } = useWebSocket();

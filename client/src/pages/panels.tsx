@@ -47,6 +47,7 @@ export default function PanelsPage() {
 
   const { data, isLoading, error } = useQuery<{ panels: Panel[]; summary: PanelSummary }>({
     queryKey: ['/api/panels'],
+    refetchInterval: 1000, // Refetch every 1 second for real-time panel grid updates
   });
 
   if (error) {
