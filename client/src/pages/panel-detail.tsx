@@ -158,7 +158,7 @@ export default function PanelDetailPage() {
                 <p className="text-3xl font-bold font-mono" data-testid="text-energy-output">
                   {latestReading.energyOutput.toFixed(1)}
                 </p>
-                <p className="text-sm text-muted-foreground">Watts</p>
+                <p className="text-sm text-muted-foreground">mWatt</p>
               </CardContent>
             </Card>
 
@@ -258,7 +258,7 @@ export default function PanelDetailPage() {
                   <>
                     <div className="flex justify-between items-center">
                       <span className="text-muted-foreground">Energy Output</span>
-                      <span className="font-semibold font-mono">{latestReading.energyOutput.toFixed(2)} W</span>
+                      <span className="font-semibold font-mono">{latestReading.energyOutput.toFixed(2)} mW</span>
                     </div>
                     <div className="flex justify-between items-center">
                       <span className="text-muted-foreground">Sunlight Intensity</span>

@@ -320,6 +320,7 @@ export function registerRoutes(app: Express) {
           sum + (p.currentReading?.dustLevel || 0), 0) / panels.length,
         tiltAngle: 32,
         efficiencyPercent: avgEfficiency,
+        currentLevelMA: 0,
       };
 
       // Generate alerts for critical panels
@@ -884,6 +885,7 @@ export function registerRoutes(app: Express) {
         tiltAngle: 32,
         efficiencyPercent: panels.reduce((sum, p) => 
           sum + (p.currentReading?.efficiencyPercent || 0), 0) / panels.length,
+        currentLevelMA: 0,
       };
 
       const predictions = aiEngine.generatePredictions(farmReading, weatherData);
@@ -933,11 +935,18 @@ export function registerRoutes(app: Express) {
       const historicalData: SensorReading[] = [];
       for (let i = 0; i < 30; i++) {
         const timestamp = new Date(Date.now() - (24 * 60 * 60 * 1000 * i) / 30);
+        const sensorData = sensorSimulator.generateSensorData();
         historicalData.push({
           id: `reading-${i}`,
           panelId: 'farm-wide',
           timestamp,
-          ...sensorSimulator.generateSensorData(),
+          energyOutput: sensorData.energyOutput,
+          sunlightIntensity: sensorData.sunlightIntensity,
+          temperature: sensorData.temperature,
+          dustLevel: sensorData.dustLevel,
+          tiltAngle: sensorData.tiltAngle,
+          efficiencyPercent: sensorData.efficiencyPercent,
+          currentLevelMA: 0,
         });
       }
 

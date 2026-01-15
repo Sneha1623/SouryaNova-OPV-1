@@ -303,7 +303,7 @@ export default function PanelsPage() {
                         <div>
                           <p className="text-xs text-muted-foreground">Power</p>
                           <p className="text-sm font-semibold font-mono">
-                            {panel.currentReading.energyOutput.toFixed(1)}W
+                            {panel.currentReading.energyOutput.toFixed(1)}mW
                           </p>
                         </div>
                         <div>
@@ -379,7 +379,7 @@ export default function PanelsPage() {
                           <div className="text-right">
                             <p className="text-xs text-muted-foreground">Power</p>
                             <p className="text-sm font-semibold font-mono">
-                              {panel.currentReading.energyOutput.toFixed(1)}W
+                              {panel.currentReading.energyOutput.toFixed(1)}mW
                             </p>
                           </div>
                           <div className="text-right">
