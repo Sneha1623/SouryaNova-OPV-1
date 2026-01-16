@@ -257,6 +257,11 @@ export class MemStorage implements IStorage {
       ...insertReading,
       id,
       timestamp: new Date(),
+      dustStatus: insertReading.dustStatus ?? "UNKNOWN",
+      powerOutputMW: insertReading.powerOutputMW ?? 0,
+      overload: insertReading.overload ?? false,
+      sweepEnable: insertReading.sweepEnable ?? false,
+      autoMode: insertReading.autoMode ?? true,
     };
     this.sensorReadings.set(id, reading);
     

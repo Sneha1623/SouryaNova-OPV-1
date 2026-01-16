@@ -23,10 +23,15 @@ export const sensorReadings = pgTable("sensor_readings", {
   energyOutput: real("energy_output").notNull(), // in Watts
   sunlightIntensity: real("sunlight_intensity").notNull(), // in W/m²
   temperature: real("temperature").notNull(), // in °C
-  dustLevel: real("dust_level").notNull(), // Scale 0-10
+  dustLevel: real("dust_level").notNull(), // Analog reading from ESP32
+  dustStatus: text("dust_status").notNull().default("UNKNOWN"), // "DUSTY / NIGHT" | "CLEAN / DAY"
   tiltAngle: real("tilt_angle").notNull(), // in degrees
   efficiencyPercent: real("efficiency_percent").notNull(), // calculated efficiency %
   currentLevelMA: real("current_level_ma").notNull().default(0), // in mA
+  powerOutputMW: real("power_output_mw").notNull().default(0), // in mW
+  overload: boolean("overload").notNull().default(false),
+  sweepEnable: boolean("sweep_enable").notNull().default(false),
+  autoMode: boolean("auto_mode").notNull().default(true),
 });
 
 // AI Prediction Schema - Forecasted performance per panel

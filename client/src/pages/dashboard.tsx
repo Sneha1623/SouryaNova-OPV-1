@@ -111,6 +111,41 @@ export default function Dashboard() {
         </div>
       )}
 
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <MetricCard
+          title="Current"
+          value={stats.currentReading.currentLevelMA.toFixed(0)}
+          unit="mA"
+          status={stats.currentReading.overload ? "error" : "success"}
+          icon={<Zap className="h-5 w-5" />}
+          testId="card-current"
+        />
+        <MetricCard
+          title="Power"
+          value={stats.currentReading.powerOutputMW.toFixed(0)}
+          unit="mW"
+          status="normal"
+          icon={<Zap className="h-5 w-5" />}
+          testId="card-power"
+        />
+        <MetricCard
+          title="Dust Status"
+          value={stats.currentReading.dustStatus}
+          unit=""
+          status={stats.currentReading.dustStatus.includes("DUSTY") ? "warning" : "success"}
+          icon={<Droplets className="h-5 w-5" />}
+          testId="card-dust-status"
+        />
+        <MetricCard
+          title="Cleaning Servo"
+          value={stats.currentReading.sweepEnable ? "ACTIVE" : "IDLE"}
+          unit=""
+          status={stats.currentReading.sweepEnable ? "success" : "normal"}
+          icon={<RefreshCw className="h-5 w-5" />}
+          testId="card-servo-status"
+        />
+      </div>
+
       <RealTimeSensorMonitor />
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">

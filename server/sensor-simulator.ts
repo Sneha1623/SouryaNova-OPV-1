@@ -68,13 +68,36 @@ export class SensorSimulator {
     const safeValue = (val: number, defaultVal: number) => 
       isNaN(val) || !isFinite(val) ? defaultVal : val;
 
+    // Simulation of ESP32 logic
+    const dustThreshold = 2000;
+    const currentLimit = 800.0;
+    
+    // ESP32 dust detection simulation
+    const dust = safeValue(Math.max(0, Math.min(4095, dustLevel * 400)), 1500); 
+    const dustStatus = dust > dustThreshold ? "DUSTY / NIGHT" : "CLEAN / DAY";
+    
+    // Power and current simulation
+    const current_mA = safeValue(Math.max(0, (energyOutput / 12) * 1000), 0); // Assuming 12V system
+    const power_mW = safeValue(energyOutput * 1000, 0);
+    const overload = current_mA > currentLimit;
+    
+    // Control logic
+    const autoMode = true;
+    const sweepEnable = autoMode && !overload && dust > dustThreshold;
+
     return {
       energyOutput: safeValue(Math.max(0, energyOutput), 0),
       sunlightIntensity: safeValue(Math.max(0, sunlightIntensity), 0),
       temperature: safeValue(Math.max(15, Math.min(50, temperature)), 25),
-      dustLevel: safeValue(Math.max(0, Math.min(10, dustLevel)), 3),
+      dustLevel: dust,
+      dustStatus: dustStatus,
       tiltAngle: safeValue(Math.max(0, Math.min(90, tiltAngle)), 32),
       efficiencyPercent: safeValue(Math.max(0, Math.min(100, efficiencyPercent)), 50),
+      currentLevelMA: current_mA,
+      powerOutputMW: power_mW,
+      overload: overload,
+      sweepEnable: sweepEnable,
+      autoMode: autoMode,
     };
   }
 

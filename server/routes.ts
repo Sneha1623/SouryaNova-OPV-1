@@ -63,7 +63,7 @@ export function registerRoutes(app: Express) {
         });
       }
 
-      // Create 200 panels
+        // Create 200 panels
       for (let i = 1; i <= 200; i++) {
         // Determine location based on grid layout (20x10 grid)
         const row = Math.ceil(i / 20);
@@ -226,9 +226,14 @@ export function registerRoutes(app: Express) {
         sunlightIntensity: wokwiData.sunlightIntensity,
         temperature: wokwiData.temperature,
         dustLevel: lastDustLevel,
+        dustStatus: lastDustLevel > 2000 ? "DUSTY / NIGHT" : "CLEAN / DAY",
         tiltAngle: wokwiData.tiltAngle,
         efficiencyPercent: Math.min(100, Math.max(0, efficiencyPercent)),
         currentLevelMA: lastCurrentLevelMA,
+        powerOutputMW: lastEnergyOutput * 1000,
+        overload: lastCurrentLevelMA > 800,
+        sweepEnable: lastDustLevel > 2000,
+        autoMode: true,
       });
 
       res.json(reading);
@@ -266,9 +271,14 @@ export function registerRoutes(app: Express) {
           sunlightIntensity: sensorData.sunlightIntensity,
           temperature: sensorData.temperature,
           dustLevel: sensorData.dustLevel,
+          dustStatus: sensorData.dustStatus,
           tiltAngle: sensorData.tiltAngle,
           efficiencyPercent: sensorData.efficiencyPercent,
-          currentLevelMA: 0,
+          currentLevelMA: sensorData.currentLevelMA,
+          powerOutputMW: sensorData.powerOutputMW,
+          overload: sensorData.overload,
+          sweepEnable: sensorData.sweepEnable,
+          autoMode: sensorData.autoMode,
         });
 
         createdReadings.push(reading);
@@ -419,9 +429,14 @@ export function registerRoutes(app: Express) {
             sunlightIntensity: sensorData.sunlightIntensity,
             temperature: weatherData.temperature + (Math.random() - 0.5) * 5,
             dustLevel: Math.min(10, sensorData.dustLevel + weatherData.dustFactor * 0.5),
+            dustStatus: "CLEAN / DAY",
             tiltAngle: 32,
             efficiencyPercent: sensorData.efficiencyPercent,
             currentLevelMA: 0,
+            powerOutputMW: 0,
+            overload: false,
+            sweepEnable: false,
+            autoMode: true,
           });
         }
 
