@@ -23,8 +23,14 @@ export class SensorSimulator {
     sunlightIntensity: number;
     temperature: number;
     dustLevel: number;
+    dustStatus: string;
     tiltAngle: number;
     efficiencyPercent: number;
+    currentLevelMA: number;
+    powerOutputMW: number;
+    overload: boolean;
+    sweepEnable: boolean;
+    autoMode: boolean;
   } {
     const hour = new Date().getHours();
 

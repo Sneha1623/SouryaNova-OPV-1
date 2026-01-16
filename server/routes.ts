@@ -328,9 +328,14 @@ export function registerRoutes(app: Express) {
         temperature: weatherData.temperature,
         dustLevel: panels.reduce((sum, p) => 
           sum + (p.currentReading?.dustLevel || 0), 0) / panels.length,
+        dustStatus: "UNKNOWN",
         tiltAngle: 32,
         efficiencyPercent: avgEfficiency,
         currentLevelMA: 0,
+        powerOutputMW: 0,
+        overload: false,
+        sweepEnable: false,
+        autoMode: true,
       };
 
       // Generate alerts for critical panels
@@ -416,7 +421,6 @@ export function registerRoutes(app: Express) {
         const weatherData = await fetchWeatherData();
         const readings: SensorReading[] = [];
 
-        // Generate simulated historical data (simplified)
         for (let i = 0; i < 30; i++) {
           const timestamp = new Date(Date.now() - (timeRange * 60 * 60 * 1000 * i) / 30);
           const sensorData = sensorSimulator.generateSensorData();
@@ -437,7 +441,7 @@ export function registerRoutes(app: Express) {
             overload: false,
             sweepEnable: false,
             autoMode: true,
-          });
+          } as any);
         }
 
         res.json({ readings: readings.reverse() });
@@ -477,9 +481,14 @@ export function registerRoutes(app: Express) {
           dustLevel: panels.reduce((sum, p) => 
             sum + (p.currentReading?.dustLevel || 0), 0) / panels.length,
           temperature: weatherData.temperature,
+          dustStatus: "UNKNOWN",
+          powerOutputMW: 0,
+          overload: false,
+          sweepEnable: false,
+          autoMode: true,
         };
         
-        const predictions = aiEngine.generatePredictions(farmReading, weatherData);
+        const predictions = aiEngine.generatePredictions(farmReading as any, weatherData);
         res.json(predictions);
       }
     } catch (error) {
@@ -505,12 +514,17 @@ export function registerRoutes(app: Express) {
           sum + (p.currentReading?.energyOutput || 0), 0),
         sunlightIntensity: panels.reduce((sum, p) => 
           sum + (p.currentReading?.sunlightIntensity || 0), 0) / panels.length,
+        dustStatus: "UNKNOWN",
+        powerOutputMW: 0,
+        overload: false,
+        sweepEnable: false,
+        autoMode: true,
       };
 
       // Generate 7-day predictions
       const predictions = [];
       for (let i = 0; i < 7; i++) {
-        const prediction = aiEngine.generatePredictions(farmReading, weatherData);
+        const prediction = aiEngine.generatePredictions(farmReading as any, weatherData);
         predictions.push({
           ...prediction,
           id: `pred-${i}-${Date.now()}`,

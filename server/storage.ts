@@ -262,6 +262,7 @@ export class MemStorage implements IStorage {
       overload: insertReading.overload ?? false,
       sweepEnable: insertReading.sweepEnable ?? false,
       autoMode: insertReading.autoMode ?? true,
+      currentLevelMA: insertReading.currentLevelMA ?? 0,
     };
     this.sensorReadings.set(id, reading);
     
