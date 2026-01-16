@@ -1,0 +1,130 @@
+#include <WiFi.h>
+#include <BlynkSimpleEsp32.h>
+#include <ESP32Servo.h>
+#include <Wire.h>
+#include <Adafruit_INA219.h>
+
+// -------- BLYNK AUTH --------
+#define BLYNK_AUTH_TOKEN "a-g0bQ4pZWknhT_DZZDSDrqWpYq1Q4CK"
+char auth[] = BLYNK_AUTH_TOKEN;
+char ssid[] = "SouryaNova";
+char pass[] = "OMNANDU28";
+
+// -------- PINS --------
+#define SWEEP_SERVO_PIN 26
+#define SERVO360_PIN    27
+#define LDR_PIN         35
+
+// -------- OBJECTS --------
+Servo sweepServo;
+Servo servo360;
+Adafruit_INA219 ina219;
+
+// -------- SETTINGS --------
+int dustThreshold = 2000;       // Adjust after testing
+float currentLimit = 800.0;    // mA safety cutoff
+int servo360Neutral = 90;
+int deadZone = 5;
+
+// -------- VARIABLES --------
+int sweepEnable = 0;
+int autoMode = 1;              // V7 Auto / Manual
+int sweepPos = 0;
+int sweepDir = 1;
+int servo360Value = 90;
+
+float current_mA = 0;
+float power_mW = 0;
+bool overload = false;
+bool inaOK = false;
+String dustStatus = "UNKNOWN";
+
+// -------- TIMERS --------
+unsigned long tINA = 0, tLDR = 0, tSweep = 0, tWiFi = 0;
+
+void setup() {
+  Serial.begin(115200);
+
+  ESP32PWM::allocateTimer(0);
+  ESP32PWM::allocateTimer(1);
+  ESP32PWM::allocateTimer(2);
+  ESP32PWM::allocateTimer(3);
+
+  sweepServo.attach(SWEEP_SERVO_PIN, 500, 2400);
+  servo360.attach(SERVO360_PIN, 500, 2400);
+  servo360.write(servo360Neutral);
+
+  if (ina219.begin()) inaOK = true;
+
+  WiFi.begin(ssid, pass);
+  Blynk.config(auth);
+  Blynk.connect();
+}
+
+void loop() {
+  if (Blynk.connected()) Blynk.run();
+
+  // -------- Current Protection --------
+  if (inaOK && millis() - tINA > 1000) {
+    tINA = millis();
+    current_mA = ina219.getCurrent_mA();
+    power_mW = ina219.getPower_mW();
+
+    if (current_mA > currentLimit) {
+      overload = true;
+      sweepEnable = 0;
+      servo360.write(servo360Neutral);
+    } else {
+      overload = false;
+    }
+
+    Blynk.virtualWrite(V2, current_mA);
+    Blynk.virtualWrite(V3, power_mW);
+  }
+
+  // -------- Dust Detection --------
+  if (millis() - tLDR > 500) {
+    tLDR = millis();
+    int dust = analogRead(LDR_PIN);
+
+    if (dust > dustThreshold) {
+      dustStatus = "DUSTY / NIGHT";
+      if (autoMode && !overload) sweepEnable = 1;
+    } else {
+      dustStatus = "CLEAN / DAY";
+      if (autoMode) sweepEnable = 0;
+    }
+
+    Blynk.virtualWrite(V5, dustStatus);
+    Blynk.virtualWrite(V6, dust);
+  }
+
+  // -------- Wiper Sweep --------
+  if (sweepEnable && millis() - tSweep > 15) {
+    tSweep = millis();
+    sweepServo.write(sweepPos);
+    sweepPos += sweepDir;
+    if (sweepPos >= 180) sweepDir = -1;
+    if (sweepPos <= 0)   sweepDir = 1;
+  }
+
+  // -------- Auto Stop Message --------
+  if (overload) {
+    Blynk.virtualWrite(V8, "OVERLOAD! MOTOR STOPPED");
+  } else {
+    Blynk.virtualWrite(V8, "NORMAL");
+  }
+}
+
+// -------- BLYNK CONTROLS --------
+BLYNK_WRITE(V0) { if (!autoMode) sweepEnable = param.asInt(); }   // Manual Wiper
+BLYNK_WRITE(V4) {                                                   // Platform
+  int v = param.asInt();
+  if (abs(v - servo360Neutral) <= deadZone) servo360.write(servo360Neutral);
+  else if (!overload) servo360.write(v);
+}
+BLYNK_WRITE(V7) { autoMode = param.asInt(); }                      // Auto / Manual
+
+BLYNK_CONNECTED() {
+  Blynk.syncVirtual(V0, V4, V7);
+}
