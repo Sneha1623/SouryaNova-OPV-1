@@ -18,7 +18,39 @@ An AI-powered solar panel monitoring and optimization platform that provides rea
 
 Preferred communication style: Simple, everyday language.
 
-## System Architecture
+## AWS Lambda AI Integration
+
+### SouryaNova Brain Setup
+
+The application integrates with AWS Lambda for AI-powered recommendations using Mistral 7B model via HuggingFace.
+
+**Lambda Endpoint:** `https://b32srcnf7k.execute-api.ap-southeast-2.amazonaws.com/default/SouryaNova-Brain`
+
+**How to Configure:**
+
+1. **Get HuggingFace API Key:**
+   - Visit https://huggingface.co/settings/tokens
+   - Create a free account
+   - Generate an API token
+
+2. **Set Environment Variables:**
+   ```
+   AWS_LAMBDA_URL=https://b32srcnf7k.execute-api.ap-southeast-2.amazonaws.com/default/SouryaNova-Brain
+   HF_API_KEY=your_huggingface_api_key
+   ```
+
+3. **API Endpoint:** `POST /api/ai/lambda-advice`
+   - Accepts: `voltage`, `ldr_diff`, `dustLevel`, `efficiency`, `temperature`
+   - Returns: AI-generated advice from Mistral model
+   - Source: AWS Lambda orchestrated with HuggingFace Mistral-7B
+
+4. **Frontend Access:**
+   - New page: `/ai-recommendations`
+   - Displays current panel status
+   - Calls Lambda with real sensor data
+   - Shows AI-powered recommendations in real-time
+
+### System Architecture
 
 ### Frontend Architecture
 
@@ -43,6 +75,7 @@ Preferred communication style: Simple, everyday language.
 - Dashboard: Real-time metrics, energy output charts, efficiency gauges
 - Analytics: Predictive analytics, degradation risk analysis, trend forecasting
 - Recommendations: AI-generated maintenance suggestions with impact scoring
+- AWS AI: Lambda-powered recommendations using Mistral 7B model
 - System Health: Sensor status, diagnostic information, system alerts
 - Settings: Configuration for thresholds and automation preferences
 
@@ -57,6 +90,7 @@ Preferred communication style: Simple, everyday language.
 - `/api/sensors/*` - Sensor readings and real-time data
 - `/api/predictions/*` - AI predictions and forecasts
 - `/api/recommendations/*` - Smart recommendations and implementation tracking
+- `/api/ai/lambda-advice` - AWS Lambda AI recommendations (POST)
 - `/api/alerts/*` - System alerts and notifications
 - `/api/system-health/*` - System health status and diagnostics
 

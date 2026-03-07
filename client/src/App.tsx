@@ -10,6 +10,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import Dashboard from "@/pages/dashboard";
 import Analytics from "@/pages/analytics";
 import Recommendations from "@/pages/recommendations";
+import AIRecommendations from "@/pages/ai-recommendations";
 import SystemHealthPage from "@/pages/system-health";
 import Settings from "@/pages/settings";
 import CostAnalysis from "@/pages/cost-analysis";
@@ -26,6 +27,7 @@ function Router() {
       <Route path="/panels/:id" component={PanelDetailPage} />
       <Route path="/analytics" component={Analytics} />
       <Route path="/recommendations" component={Recommendations} />
+      <Route path="/ai-recommendations" component={AIRecommendations} />
       <Route path="/system-health" component={SystemHealthPage} />
       <Route path="/settings" component={Settings} />
       <Route path="/cost-analysis" component={CostAnalysis} />

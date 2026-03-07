@@ -1043,4 +1043,57 @@ export function registerRoutes(app: Express) {
       res.status(500).json({ error: "Failed to generate PDF report" });
     }
   });
+
+  //==============================================
+  // AWS LAMBDA AI INTEGRATION
+  //==============================================
+
+  // Call AWS Lambda for AI-powered solar recommendations
+  app.post("/api/ai/lambda-advice", async (req: Request, res: Response) => {
+    try {
+      const lambdaUrl = process.env.AWS_LAMBDA_URL || 'https://b32srcnf7k.execute-api.ap-southeast-2.amazonaws.com/default/SouryaNova-Brain';
+      const { voltage, ldr_diff, dustLevel, efficiency, temperature } = req.body;
+
+      // Prepare data for Lambda
+      const lambdaPayload = {
+        voltage: voltage || 48,
+        ldr_diff: ldr_diff || dustLevel * 100 || 0,
+        dustLevel: dustLevel || 0,
+        efficiency: efficiency || 85,
+        temperature: temperature || 30,
+      };
+
+      // Call AWS Lambda
+      const response = await fetch(lambdaUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(lambdaPayload),
+      });
+
+      if (!response.ok) {
+        throw new Error(`Lambda returned status ${response.status}`);
+      }
+
+      const lambdaResult = await response.json();
+      const advice = typeof lambdaResult.body === 'string' 
+        ? JSON.parse(lambdaResult.body).advice 
+        : lambdaResult.advice || 'Unable to generate AI advice at this time.';
+
+      res.json({
+        success: true,
+        advice: advice,
+        source: 'AWS-Lambda-SouryaNova-Brain',
+        timestamp: new Date().toISOString(),
+      });
+    } catch (error) {
+      console.error('Lambda AI error:', error);
+      res.status(500).json({
+        success: false,
+        error: "Failed to get AI advice from AWS Lambda",
+        fallback: "Please ensure your AWS Lambda is configured and the API key is set.",
+      });
+    }
+  });
 }
