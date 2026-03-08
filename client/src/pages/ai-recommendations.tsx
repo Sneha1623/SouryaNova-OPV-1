@@ -186,12 +186,18 @@ export default function AIRecommendations() {
         <div className="text-sm text-blue-800 dark:text-blue-200 space-y-2">
           <p>To activate real Mistral AI recommendations from AWS Lambda:</p>
           <ol className="list-decimal pl-5 space-y-2">
+            <li><strong>Get HuggingFace API Key:</strong>
+              <ul className="list-disc pl-5 mt-1">
+                <li>Visit <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener noreferrer" className="underline">HuggingFace Settings</a></li>
+                <li>Create free account & generate API token</li>
+              </ul>
+            </li>
             <li><strong>Configure AWS Lambda:</strong>
               <ul className="list-disc pl-5 mt-1">
                 <li>Go to AWS Lambda Console → Find "SouryaNova-Brain" function</li>
                 <li>Configuration → Environment variables → Add new variable</li>
                 <li>Key: <code className="bg-blue-900/20 px-2 py-1 rounded text-xs">HF_API_KEY</code></li>
-                <li>Value: <code className="bg-blue-900/20 px-2 py-1 rounded text-xs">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</code></li>
+                <li>Value: (paste your HuggingFace token here)</li>
                 <li>Click Save</li>
               </ul>
             </li>
