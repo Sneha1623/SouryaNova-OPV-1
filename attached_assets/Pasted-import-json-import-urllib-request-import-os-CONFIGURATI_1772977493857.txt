@@ -1,0 +1,75 @@
+import json
+import urllib.request
+import os
+
+# --- CONFIGURATION ---
+# I have inserted your key here.
+HF_API_KEY = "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" 
+HF_MODEL_URL = "https://api-inference.huggingface.co/models/mistralai/Mistral-7B-Instruct-v0.2"
+
+def lambda_handler(event, context):
+    try:
+        # 1. Parse Data
+        body = event
+        if 'body' in event:
+            if isinstance(event['body'], str):
+                body = json.loads(event['body'])
+            else:
+                body = event['body']
+        
+        # 2. Extract Solar Variables (handling defaults)
+        voltage = body.get('voltage', 48)
+        dustLevel = body.get('dustLevel', 0)
+        efficiency = body.get('efficiency', 85)
+        temperature = body.get('temperature', 30)
+        energyOutput = body.get('energyOutput', 0)
+        sunlight = body.get('sunlightIntensity', 0)
+        current = body.get('currentLevelMA', 0)
+        overload = body.get('overload', False)
+        
+        # 3. Create Prompt
+        prompt = f"""<s>[INST] You are SouryaNova AI.
+        Analysis:
+        - Output: {energyOutput}W (Eff: {efficiency}%)
+        - Env: {sunlight} W/m², {temperature}°C
+        - Maint: Dust {dustLevel}/10
+        - Elec: {voltage}V, {current}mA
+        
+        Is system healthy? Recommended actions? Keep it short. [/INST]"""
+
+        # 4. Call Hugging Face
+        headers = {
+            "Authorization": f"Bearer {HF_API_KEY}",
+            "Content-Type": "application/json"
+        }
+        
+        payload = {
+            "inputs": prompt,
+            "parameters": {"max_new_tokens": 150, "return_full_text": False}
+        }
+        
+        data = json.dumps(payload).encode('utf-8')
+        req = urllib.request.Request(HF_MODEL_URL, data=data, headers=headers)
+        
+        with urllib.request.urlopen(req) as response:
+            result = json.loads(response.read().decode())
+            # Handle list vs dict response
+            if isinstance(result, list) and len(result) > 0:
+                ai_advice = result[0].get('generated_text', str(result))
+            else:
+                ai_advice = str(result)
+
+        # 5. Return to Replit
+        return {
+            'statusCode': 200,
+            'body': json.dumps({
+                'souryanova_analysis': ai_advice,
+                'status': 'success'
+            })
+        }
+
+    except Exception as e:
+        return {
+            'statusCode': 500,
+            'body': json.dumps({'error': str(e)})
+        }
