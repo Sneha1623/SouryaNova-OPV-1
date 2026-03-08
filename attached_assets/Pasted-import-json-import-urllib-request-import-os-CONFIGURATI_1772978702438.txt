@@ -1,0 +1,94 @@
+import json
+import urllib.request
+import os
+
+# --- CONFIGURATION ---
+# Your Hugging Face Key (Already inserted)
+HF_API_KEY = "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"
+# Using Mistral-7B-Instruct (Fast, Smart, and Free)
+HF_MODEL_URL = "https://api-inference.huggingface.co/models/mistralai/Mistral-7B-Instruct-v0.2"
+
+def lambda_handler(event, context):
+    try:
+        # 1. Parse Data (Handles both Test events and API Gateway)
+        body = event
+        if 'body' in event:
+            if isinstance(event['body'], str):
+                body = json.loads(event['body'])
+            else:
+                body = event['body']
+        
+        # 2. Extract All Solar Variables (With Defaults)
+        voltage = body.get('voltage', 48)
+        dustLevel = body.get('dustLevel', 0)
+        efficiency = body.get('efficiency', 0)
+        temperature = body.get('temperature', 25)
+        energyOutput = body.get('energyOutput', 0)
+        sunlight = body.get('sunlightIntensity', 0)
+        current = body.get('currentLevelMA', 0)
+        power = body.get('powerOutputMW', 0)
+        overload = body.get('overload', False)
+        dustStatus = body.get('dustStatus', 'UNKNOWN')
+        tilt = body.get('tiltAngle', 32)
+        sweepEnable = body.get('sweepEnable', False)
+        autoMode = body.get('autoMode', True)
+
+        # 3. Create the Expert Prompt
+        prompt = f"""<s>[INST] You are SouryaNova AI, an advanced solar control system.
+        
+        CURRENT TELEMETRY:
+        - Power: {energyOutput}W (Eff: {efficiency}%)
+        - Environment: {sunlight} W/m², Temp: {temperature}°C
+        - Maintenance: Dust Level {dustLevel}/10 ({dustStatus})
+        - Electrical: {voltage}V, {current}mA, Overload: {overload}
+        - Mechanical: Tilt {tilt}°, Cleaning Servo: {sweepEnable}
+        
+        Analyze this status. 
+        1. Is the system healthy?
+        2. Do we need to clean the panels immediately?
+        3. Any safety warnings?
+        
+        Keep your response professional, concise, and actionable (max 3 sentences). [/INST]"""
+
+        # 4. Call Hugging Face API
+        headers = {
+            "Authorization": f"Bearer {HF_API_KEY}",
+            "Content-Type": "application/json"
+        }
+        
+        payload = {
+            "inputs": prompt,
+            "parameters": {
+                "max_new_tokens": 200, 
+                "return_full_text": False,
+                "temperature": 0.5
+            }
+        }
+        
+        data = json.dumps(payload).encode('utf-8')
+        req = urllib.request.Request(HF_MODEL_URL, data=data, headers=headers)
+        
+        with urllib.request.urlopen(req) as response:
+            result = json.loads(response.read().decode())
+            
+            # Extract text safely
+            if isinstance(result, list) and len(result) > 0:
+                ai_advice = result[0].get('generated_text', str(result)).strip()
+            else:
+                ai_advice = str(result)
+
+        # 5. Return Success Response
+        return {
+            'statusCode': 200,
+            'body': json.dumps({
+                'souryanova_analysis': ai_advice,
+                'status': 'success'
+            })
+        }
+
+    except Exception as e:
+        # Return Error Details
+        return {
+            'statusCode': 500,
+            'body': json.dumps({'error': str(e)})
+        }
