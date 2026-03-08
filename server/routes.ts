@@ -1150,55 +1150,57 @@ export function registerRoutes(app: Express) {
       } catch (fetchError) {
         clearTimeout(timeoutId);
         
-        // If Lambda fails, provide a helpful demo response for testing
-        const isDemoMode = !process.env.AWS_LAMBDA_URL || process.env.AWS_LAMBDA_URL.includes('demo');
+        // Always use local AI fallback if Lambda fails
+        console.log('Lambda unavailable - using local AI engine');
         
-        if (isDemoMode || (fetchError instanceof Error && fetchError.name === 'AbortError')) {
-          console.log('Using demo/fallback AI response');
-          
-          // Generate intelligent fallback advice based on sensor data
-          let fallbackAdvice = `System Analysis (Demo Mode):\n\n`;
-          
-          if (efficiency < 50) {
-            fallbackAdvice += `⚠️ CRITICAL: Efficiency at ${efficiency.toFixed(1)}% - System needs immediate attention. Check for panel damage, wiring issues, or major dust accumulation.\n\n`;
-          } else if (efficiency < 70) {
-            fallbackAdvice += `⚠️ WARNING: Efficiency at ${efficiency.toFixed(1)}% - Below optimal. `;
-          } else {
-            fallbackAdvice += `✅ Good: Efficiency at ${efficiency.toFixed(1)}%. `;
-          }
-          
-          if (dustLevel > 6) {
-            fallbackAdvice += `Dust accumulation is high (${dustLevel.toFixed(1)}/10) - Schedule cleaning within 24 hours.\n`;
-          } else if (dustLevel > 3) {
-            fallbackAdvice += `Dust level moderate (${dustLevel.toFixed(1)}/10) - Monitor and clean as needed.\n`;
-          }
-          
-          if (temperature > 40) {
-            fallbackAdvice += `Panel temperature is high (${temperature.toFixed(1)}°C) - Ensure proper ventilation and airflow.\n`;
-          }
-          
-          if (overload) {
-            fallbackAdvice += `⚠️ Current overload detected (${currentLevelMA}mA) - Reduce load or check inverter settings.\n`;
-          }
-          
-          if (sunlightIntensity < 200) {
-            fallbackAdvice += `Low sunlight intensity (${sunlightIntensity.toFixed(0)} W/m²) - Output limited by weather conditions.\n`;
-          }
-          
-          fallbackAdvice += `\n[Demo Response - Configure AWS Lambda with HuggingFace API key for real AI insights]`;
-          
-          res.json({
-            success: true,
-            advice: fallbackAdvice,
-            source: 'Demo-Fallback-Mode',
-            isDemoMode: true,
-            timestamp: new Date().toISOString(),
-            receivedData: lambdaPayload,
-            setupNote: 'To use real AI: Set HF_API_KEY in Lambda environment and update Lambda code',
-          });
-        } else {
-          throw fetchError;
-        }
+        // Create a sensor reading object from the payload
+        const sensorReading = {
+          id: 'temp',
+          panelId: 'farm-wide',
+          timestamp: new Date(),
+          energyOutput: energyOutput,
+          sunlightIntensity: sunlightIntensity,
+          temperature: temperature,
+          dustLevel: dustLevel,
+          dustStatus: dustStatus,
+          tiltAngle: tiltAngle,
+          efficiencyPercent: efficiency,
+          currentLevelMA: currentLevelMA,
+          powerOutputMW: powerOutputMW,
+          overload: overload,
+          sweepEnable: sweepEnable,
+          autoMode: autoMode,
+        };
+
+        // Get AI recommendations using local engine
+        const weatherData = {
+          temperature: temperature,
+          humidity: 50,
+          dustFactor: dustLevel / 10,
+          windSpeed: 5,
+          condition: 'Clear',
+        };
+
+        const recommendations = aiEngine.generateRecommendations(sensorReading, weatherData);
+        
+        // Format recommendations as AI advice
+        let aiAdvice = 'SouryaNova AI Analysis:\n\n';
+        recommendations.forEach((rec, index) => {
+          aiAdvice += `${index + 1}. ${rec.title}\n`;
+          aiAdvice += `   ${rec.description}\n`;
+          aiAdvice += `   Impact: ${rec.impactScore}/100 | Urgency: ${rec.urgency}\n`;
+          aiAdvice += `   Explanation: ${rec.aiExplanation}\n\n`;
+        });
+
+        res.json({
+          success: true,
+          advice: aiAdvice,
+          source: 'Local-AI-Engine',
+          isLocalMode: true,
+          timestamp: new Date().toISOString(),
+          receivedData: lambdaPayload,
+          note: 'Using local AI engine. To use AWS Lambda + HuggingFace: Set HF_API_KEY environment variable in Lambda console.',
+        });
       }
     } catch (error) {
       console.error('Lambda AI error:', error);
