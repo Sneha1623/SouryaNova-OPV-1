@@ -181,20 +181,27 @@ export default function AIRecommendations() {
       </Card>
 
       {/* Setup Instructions */}
-      <Card className="p-4 space-y-3 border-yellow-200 dark:border-yellow-900 bg-yellow-50 dark:bg-yellow-950/20">
-        <h3 className="font-semibold text-yellow-900 dark:text-yellow-100">To Activate Real AI (Optional)</h3>
-        <div className="text-sm text-yellow-800 dark:text-yellow-200 space-y-2">
-          <p>Currently using <strong>Demo Fallback Mode</strong> - generates intelligent recommendations based on sensor data.</p>
-          <p>To use real AWS Lambda + Mistral AI:</p>
-          <ol className="list-decimal pl-5 space-y-1">
-            <li>Visit: <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener noreferrer" className="underline font-semibold">https://huggingface.co/settings/tokens</a></li>
-            <li>Create free account & generate API token</li>
-            <li>In AWS Lambda "SouryaNova-Brain" function → Configuration → Environment variables</li>
-            <li>Add: <code className="bg-yellow-900/20 px-2 py-1 rounded">HF_API_KEY</code> = your_token</li>
-            <li>Click Save and Deploy</li>
-            <li>Replace Lambda code with code from AWS_LAMBDA_INTEGRATION_GUIDE.md</li>
-            <li>Restart this application</li>
+      <Card className="p-4 space-y-3 border-blue-200 dark:border-blue-900 bg-blue-50 dark:bg-blue-950/20">
+        <h3 className="font-semibold text-blue-900 dark:text-blue-100">AWS Lambda + HuggingFace Setup</h3>
+        <div className="text-sm text-blue-800 dark:text-blue-200 space-y-2">
+          <p>To activate real Mistral AI recommendations from AWS Lambda:</p>
+          <ol className="list-decimal pl-5 space-y-2">
+            <li><strong>Configure AWS Lambda:</strong>
+              <ul className="list-disc pl-5 mt-1">
+                <li>Go to AWS Lambda Console → Find "SouryaNova-Brain" function</li>
+                <li>Configuration → Environment variables → Add new variable</li>
+                <li>Key: <code className="bg-blue-900/20 px-2 py-1 rounded text-xs">HF_API_KEY</code></li>
+                <li>Value: <code className="bg-blue-900/20 px-2 py-1 rounded text-xs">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</code></li>
+                <li>Click Save</li>
+              </ul>
+            </li>
+            <li><strong>Update Lambda Code:</strong> Replace with Python code from AWS_LAMBDA_INTEGRATION_GUIDE.md</li>
+            <li><strong>Deploy:</strong> Click Deploy button in Lambda console</li>
+            <li><strong>Test:</strong> Come back and click "Get AI Recommendations from AWS Lambda"</li>
           </ol>
+          <p className="mt-3 p-2 bg-blue-900/20 rounded italic">
+            If you haven't done this yet, the app will use intelligent local AI recommendations instead.
+          </p>
         </div>
       </Card>
     </div>
