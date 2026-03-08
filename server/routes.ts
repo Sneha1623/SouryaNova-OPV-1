@@ -1052,16 +1052,45 @@ export function registerRoutes(app: Express) {
   app.post("/api/ai/lambda-advice", async (req: Request, res: Response) => {
     try {
       const lambdaUrl = process.env.AWS_LAMBDA_URL || 'https://b32srcnf7k.execute-api.ap-southeast-2.amazonaws.com/default/SouryaNova-Brain';
-      const { voltage, ldr_diff, dustLevel, efficiency, temperature } = req.body;
+      
+      // Extract all available sensor variables
+      const {
+        voltage = 48,
+        ldr_diff,
+        dustLevel = 0,
+        dustStatus = 'UNKNOWN',
+        efficiency = 85,
+        efficiencyPercent,
+        temperature = 30,
+        energyOutput = 0,
+        sunlightIntensity = 0,
+        currentLevelMA = 0,
+        powerOutputMW = 0,
+        overload = false,
+        sweepEnable = false,
+        autoMode = true,
+        tiltAngle = 32,
+      } = req.body;
 
-      // Prepare data for Lambda
+      // Prepare comprehensive data for Lambda
       const lambdaPayload = {
-        voltage: voltage || 48,
+        voltage,
         ldr_diff: ldr_diff || dustLevel * 100 || 0,
-        dustLevel: dustLevel || 0,
-        efficiency: efficiency || 85,
-        temperature: temperature || 30,
+        dustLevel,
+        dustStatus,
+        efficiency: efficiencyPercent || efficiency,
+        temperature,
+        energyOutput,
+        sunlightIntensity,
+        currentLevelMA,
+        powerOutputMW,
+        overload,
+        sweepEnable,
+        autoMode,
+        tiltAngle,
       };
+
+      console.log('Sending to Lambda:', lambdaPayload);
 
       // Call AWS Lambda
       const response = await fetch(lambdaUrl, {
@@ -1086,6 +1115,7 @@ export function registerRoutes(app: Express) {
         advice: advice,
         source: 'AWS-Lambda-SouryaNova-Brain',
         timestamp: new Date().toISOString(),
+        receivedData: lambdaPayload,
       });
     } catch (error) {
       console.error('Lambda AI error:', error);
@@ -1093,6 +1123,7 @@ export function registerRoutes(app: Express) {
         success: false,
         error: "Failed to get AI advice from AWS Lambda",
         fallback: "Please ensure your AWS Lambda is configured and the API key is set.",
+        errorDetails: error instanceof Error ? error.message : String(error),
       });
     }
   });

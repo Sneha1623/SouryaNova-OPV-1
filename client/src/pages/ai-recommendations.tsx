@@ -42,8 +42,18 @@ export default function AIRecommendations() {
         voltage: 48,
         ldr_diff: Math.max(0, (currentReading.dustLevel || 0) * 100),
         dustLevel: currentReading.dustLevel || 0,
+        dustStatus: currentReading.dustStatus || 'UNKNOWN',
         efficiency: currentReading.efficiencyPercent || 85,
+        efficiencyPercent: currentReading.efficiencyPercent || 85,
         temperature: currentReading.temperature || 30,
+        energyOutput: currentReading.energyOutput || 0,
+        sunlightIntensity: currentReading.sunlightIntensity || 0,
+        currentLevelMA: currentReading.currentLevelMA || 0,
+        powerOutputMW: currentReading.powerOutputMW || 0,
+        overload: currentReading.overload || false,
+        sweepEnable: currentReading.sweepEnable || false,
+        autoMode: currentReading.autoMode || true,
+        tiltAngle: currentReading.tiltAngle || 32,
       });
 
       setLambdaResponse(response);
