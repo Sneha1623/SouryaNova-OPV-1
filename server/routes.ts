@@ -1070,7 +1070,7 @@ export function registerRoutes(app: Express) {
         tiltAngle = 32,
       } = req.body;
 
-      // Prepare comprehensive data for Lambda
+      // Prepare comprehensive data for Lambda with all sensor variables
       const lambdaPayload = {
         voltage,
         ldr_diff: ldr_diff || dustLevel * 100 || 0,
@@ -1087,6 +1087,9 @@ export function registerRoutes(app: Express) {
         autoMode,
         tiltAngle,
       };
+
+      // Log all variables being sent for debugging
+      console.log('Complete Lambda payload:', JSON.stringify(lambdaPayload, null, 2));
 
       console.log('Lambda payload ready:', lambdaPayload);
 
@@ -1121,9 +1124,21 @@ export function registerRoutes(app: Express) {
         }
 
         const lambdaResult = await response.json();
-        const advice = typeof lambdaResult.body === 'string' 
-          ? JSON.parse(lambdaResult.body).advice 
-          : lambdaResult.advice || 'Unable to generate AI advice at this time.';
+        
+        // Extract advice from Lambda response (handles multiple response formats)
+        let advice = '';
+        if (typeof lambdaResult.body === 'string') {
+          const bodyData = JSON.parse(lambdaResult.body);
+          advice = bodyData.souryanova_analysis || bodyData.advice || 'Unable to generate AI advice.';
+        } else if (lambdaResult.souryanova_analysis) {
+          advice = lambdaResult.souryanova_analysis;
+        } else if (lambdaResult.advice) {
+          advice = lambdaResult.advice;
+        } else {
+          advice = 'Unable to generate AI advice at this time.';
+        }
+
+        console.log('Lambda advice received:', advice);
 
         res.json({
           success: true,

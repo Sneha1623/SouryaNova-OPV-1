@@ -42,9 +42,8 @@ export default function AIRecommendations() {
         voltage: 48,
         ldr_diff: Math.max(0, (currentReading.dustLevel || 0) * 100),
         dustLevel: currentReading.dustLevel || 0,
-        dustStatus: currentReading.dustStatus || 'UNKNOWN',
+        dustStatus: currentReading.dustStatus || "UNKNOWN",
         efficiency: currentReading.efficiencyPercent || 85,
-        efficiencyPercent: currentReading.efficiencyPercent || 85,
         temperature: currentReading.temperature || 30,
         energyOutput: currentReading.energyOutput || 0,
         sunlightIntensity: currentReading.sunlightIntensity || 0,
@@ -156,7 +155,7 @@ export default function AIRecommendations() {
             <div className="space-y-3 flex-1">
               <div>
                 <p className="text-xs font-medium text-muted-foreground">
-                  {lambdaResponse.source} • {new Date(lambdaResponse.timestamp).toLocaleTimeString()}
+                  {lambdaResponse.source} • {lambdaResponse.timestamp ? new Date(lambdaResponse.timestamp).toLocaleTimeString() : 'Now'}
                 </p>
               </div>
               <div className="prose prose-sm dark:prose-invert max-w-none">
@@ -177,7 +176,7 @@ export default function AIRecommendations() {
       {/* Info Box */}
       <Card className="p-4 bg-blue-50 dark:bg-blue-950/20 border-blue-200 dark:border-blue-900">
         <p className="text-sm text-blue-900 dark:text-blue-100">
-          <strong>How it works:</strong> This page sends your current panel sensor data (voltage, dust level, efficiency, temperature) to AWS Lambda, which uses Mistral 7B AI model via HuggingFace to generate real-time optimization recommendations based on your specific conditions.
+          <strong>How it works:</strong> This page sends all your solar panel sensor data to AWS Lambda, which uses Mistral 7B AI model via HuggingFace to generate real-time optimization recommendations. Sent variables: voltage, energy output, sunlight intensity, temperature, dust level, current level, power output, efficiency, tilt angle, overload status, and operational mode.
         </p>
       </Card>
 
