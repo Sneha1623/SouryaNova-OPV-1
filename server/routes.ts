@@ -1051,8 +1051,6 @@ export function registerRoutes(app: Express) {
   // Call AWS Lambda for AI-powered solar recommendations
   app.post("/api/ai/lambda-advice", async (req: Request, res: Response) => {
     try {
-      const lambdaUrl = process.env.AWS_LAMBDA_URL || 'https://b32srcnf7k.execute-api.ap-southeast-2.amazonaws.com/default/SouryaNova-Brain';
-      
       // Extract all available sensor variables
       const {
         voltage = 48,
@@ -1090,40 +1088,119 @@ export function registerRoutes(app: Express) {
         tiltAngle,
       };
 
-      console.log('Sending to Lambda:', lambdaPayload);
+      console.log('Lambda payload ready:', lambdaPayload);
 
-      // Call AWS Lambda
-      const response = await fetch(lambdaUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(lambdaPayload),
-      });
-
-      if (!response.ok) {
-        throw new Error(`Lambda returned status ${response.status}`);
+      // Get Lambda URL with validation
+      let lambdaUrl = process.env.AWS_LAMBDA_URL || 'https://b32srcnf7k.execute-api.ap-southeast-2.amazonaws.com/default/SouryaNova-Brain';
+      
+      // Ensure URL has proper scheme
+      if (!lambdaUrl.startsWith('http://') && !lambdaUrl.startsWith('https://')) {
+        lambdaUrl = 'https://' + lambdaUrl;
       }
 
-      const lambdaResult = await response.json();
-      const advice = typeof lambdaResult.body === 'string' 
-        ? JSON.parse(lambdaResult.body).advice 
-        : lambdaResult.advice || 'Unable to generate AI advice at this time.';
+      console.log('Calling Lambda at:', lambdaUrl);
 
-      res.json({
-        success: true,
-        advice: advice,
-        source: 'AWS-Lambda-SouryaNova-Brain',
-        timestamp: new Date().toISOString(),
-        receivedData: lambdaPayload,
-      });
+      // Try to call AWS Lambda with timeout
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 8000); // 8 second timeout
+
+      try {
+        const response = await fetch(lambdaUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(lambdaPayload),
+          signal: controller.signal,
+        });
+
+        clearTimeout(timeoutId);
+
+        if (!response.ok) {
+          throw new Error(`Lambda returned status ${response.status}`);
+        }
+
+        const lambdaResult = await response.json();
+        const advice = typeof lambdaResult.body === 'string' 
+          ? JSON.parse(lambdaResult.body).advice 
+          : lambdaResult.advice || 'Unable to generate AI advice at this time.';
+
+        res.json({
+          success: true,
+          advice: advice,
+          source: 'AWS-Lambda-SouryaNova-Brain',
+          timestamp: new Date().toISOString(),
+          receivedData: lambdaPayload,
+        });
+      } catch (fetchError) {
+        clearTimeout(timeoutId);
+        
+        // If Lambda fails, provide a helpful demo response for testing
+        const isDemoMode = !process.env.AWS_LAMBDA_URL || process.env.AWS_LAMBDA_URL.includes('demo');
+        
+        if (isDemoMode || (fetchError instanceof Error && fetchError.name === 'AbortError')) {
+          console.log('Using demo/fallback AI response');
+          
+          // Generate intelligent fallback advice based on sensor data
+          let fallbackAdvice = `System Analysis (Demo Mode):\n\n`;
+          
+          if (efficiency < 50) {
+            fallbackAdvice += `⚠️ CRITICAL: Efficiency at ${efficiency.toFixed(1)}% - System needs immediate attention. Check for panel damage, wiring issues, or major dust accumulation.\n\n`;
+          } else if (efficiency < 70) {
+            fallbackAdvice += `⚠️ WARNING: Efficiency at ${efficiency.toFixed(1)}% - Below optimal. `;
+          } else {
+            fallbackAdvice += `✅ Good: Efficiency at ${efficiency.toFixed(1)}%. `;
+          }
+          
+          if (dustLevel > 6) {
+            fallbackAdvice += `Dust accumulation is high (${dustLevel.toFixed(1)}/10) - Schedule cleaning within 24 hours.\n`;
+          } else if (dustLevel > 3) {
+            fallbackAdvice += `Dust level moderate (${dustLevel.toFixed(1)}/10) - Monitor and clean as needed.\n`;
+          }
+          
+          if (temperature > 40) {
+            fallbackAdvice += `Panel temperature is high (${temperature.toFixed(1)}°C) - Ensure proper ventilation and airflow.\n`;
+          }
+          
+          if (overload) {
+            fallbackAdvice += `⚠️ Current overload detected (${currentLevelMA}mA) - Reduce load or check inverter settings.\n`;
+          }
+          
+          if (sunlightIntensity < 200) {
+            fallbackAdvice += `Low sunlight intensity (${sunlightIntensity.toFixed(0)} W/m²) - Output limited by weather conditions.\n`;
+          }
+          
+          fallbackAdvice += `\n[Demo Response - Configure AWS Lambda with HuggingFace API key for real AI insights]`;
+          
+          res.json({
+            success: true,
+            advice: fallbackAdvice,
+            source: 'Demo-Fallback-Mode',
+            isDemoMode: true,
+            timestamp: new Date().toISOString(),
+            receivedData: lambdaPayload,
+            setupNote: 'To use real AI: Set HF_API_KEY in Lambda environment and update Lambda code',
+          });
+        } else {
+          throw fetchError;
+        }
+      }
     } catch (error) {
       console.error('Lambda AI error:', error);
+      const errorMsg = error instanceof Error ? error.message : String(error);
+      
       res.status(500).json({
         success: false,
         error: "Failed to get AI advice from AWS Lambda",
-        fallback: "Please ensure your AWS Lambda is configured and the API key is set.",
-        errorDetails: error instanceof Error ? error.message : String(error),
+        errorMessage: errorMsg,
+        setupInstructions: [
+          "1. Create HuggingFace account: https://huggingface.co",
+          "2. Get API key from: https://huggingface.co/settings/tokens",
+          "3. Add to AWS Lambda environment: HF_API_KEY=your_token",
+          "4. Set AWS_LAMBDA_URL environment variable (or use default endpoint)",
+          "5. Restart this application",
+          "6. For now, the app will use demo mode with fallback recommendations"
+        ],
       });
     }
   });

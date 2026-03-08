@@ -183,15 +183,18 @@ export default function AIRecommendations() {
 
       {/* Setup Instructions */}
       <Card className="p-4 space-y-3 border-yellow-200 dark:border-yellow-900 bg-yellow-50 dark:bg-yellow-950/20">
-        <h3 className="font-semibold text-yellow-900 dark:text-yellow-100">Setup Required</h3>
+        <h3 className="font-semibold text-yellow-900 dark:text-yellow-100">To Activate Real AI (Optional)</h3>
         <div className="text-sm text-yellow-800 dark:text-yellow-200 space-y-2">
-          <p>To enable AWS Lambda AI features:</p>
+          <p>Currently using <strong>Demo Fallback Mode</strong> - generates intelligent recommendations based on sensor data.</p>
+          <p>To use real AWS Lambda + Mistral AI:</p>
           <ol className="list-decimal pl-5 space-y-1">
-            <li>Create a free HuggingFace account at huggingface.co</li>
-            <li>Get an API key from your HuggingFace settings</li>
-            <li>Add it to your AWS Lambda environment variable: <code className="bg-yellow-900/20 px-2 py-1 rounded">HF_API_KEY</code></li>
-            <li>Set the Lambda URL via environment variable: <code className="bg-yellow-900/20 px-2 py-1 rounded">AWS_LAMBDA_URL</code></li>
-            <li>Restart the application</li>
+            <li>Visit: <a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener noreferrer" className="underline font-semibold">https://huggingface.co/settings/tokens</a></li>
+            <li>Create free account & generate API token</li>
+            <li>In AWS Lambda "SouryaNova-Brain" function → Configuration → Environment variables</li>
+            <li>Add: <code className="bg-yellow-900/20 px-2 py-1 rounded">HF_API_KEY</code> = your_token</li>
+            <li>Click Save and Deploy</li>
+            <li>Replace Lambda code with code from AWS_LAMBDA_INTEGRATION_GUIDE.md</li>
+            <li>Restart this application</li>
           </ol>
         </div>
       </Card>
