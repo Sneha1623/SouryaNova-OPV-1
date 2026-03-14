@@ -4,6 +4,7 @@ import { EfficiencyGauge } from "@/components/efficiency-gauge";
 import { TimeSeriesChart } from "@/components/time-series-chart";
 import { AlertBanner } from "@/components/alert-banner";
 import { RealTimeSensorMonitor } from "@/components/real-time-sensor-monitor";
+import { AQIWidget } from "@/components/aqi-widget";
 import { Zap, Sun, Thermometer, Droplets, Wifi, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { RefreshCw, Download } from "lucide-react";
@@ -213,7 +214,7 @@ export default function Dashboard() {
             testId="chart-energy-output"
           />
         </div>
-        <div className="space-y-6">
+        <div className="space-y-4">
           <EfficiencyGauge
             value={stats.currentReading.efficiencyPercent}
             label="Current Efficiency"
@@ -232,6 +233,12 @@ export default function Dashboard() {
             }
             icon={<Droplets className="h-5 w-5" />}
             testId="card-dust-level"
+          />
+          <AQIWidget
+            compact
+            dustLevel={stats.currentReading.dustLevel}
+            efficiency={stats.currentReading.efficiencyPercent}
+            temperature={stats.currentReading.temperature}
           />
         </div>
       </div>

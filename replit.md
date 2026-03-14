@@ -18,6 +18,42 @@ An AI-powered solar panel monitoring and optimization platform that provides rea
 
 Preferred communication style: Simple, everyday language.
 
+## HuggingFace Direct AI Integration
+
+### Direct Mistral-7B API
+The application calls HuggingFace Inference API directly (Mistral-7B-Instruct-v0.1) for all AI recommendations.
+
+**API Endpoint Used:** `POST https://api-inference.huggingface.co/models/mistralai/Mistral-7B-Instruct-v0.1`
+
+**Setup:**
+1. Get a free API token from https://huggingface.co/settings/tokens
+2. Add `HF_API_KEY=your_token_here` to environment secrets
+3. Restart the app
+
+**Routes:**
+- `POST /api/ai/hf-advice` — Direct HuggingFace advice with optional AQI context
+- `POST /api/aqi/ai-explain` — AQI impact analysis (7-day PM2.5 prediction) via HuggingFace
+
+## AQI (Air Quality Index) Integration
+
+### WAQI API
+Real-time AQI data from World Air Quality Index (WAQI).
+
+**Free Token:** Register at https://aqicn.org/api/ for a free token
+**Env Variable:** `WAQI_TOKEN=your_token` (defaults to "demo" token if not set)
+
+**Routes:**
+- `GET /api/aqi?city=Delhi` — Fetch PM2.5, AQI, category, maintenance risk for any city
+- `POST /api/aqi/ai-explain` — AI explanation of 7-day AQI impact on panel maintenance
+- `GET /api/aqi/cities` — List of supported Indian cities
+
+**AQI Widget on Dashboard:**
+- Compact AQI widget in dashboard right column
+- City selector (20 major Indian cities)
+- Shows AQI, PM2.5, category, maintenance risk, cleaning frequency
+- "AI Explain (7-day)" button — generates AI explanation of impact on solar panels
+- Full AQI widget available on AI Recommendations page
+
 ## AWS Lambda AI Integration
 
 ### SouryaNova Brain Setup

@@ -2,6 +2,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { RecommendationCard } from "@/components/recommendation-card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   Select,
   SelectContent,
@@ -13,17 +14,58 @@ import { useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import type { Recommendation } from "@shared/schema";
+import { Sparkles, Loader2, CheckCircle2 } from "lucide-react";
 
 export default function Recommendations() {
   const [urgencyFilter, setUrgencyFilter] = useState<string>("all");
   const [typeFilter, setTypeFilter] = useState<string>("all");
+  const [hfAnalysis, setHfAnalysis] = useState<string | null>(null);
+  const [hfLoading, setHfLoading] = useState(false);
+  const [hfSource, setHfSource] = useState<string>("");
   const { toast } = useToast();
 
   const { data, isLoading } = useQuery<{ recommendations: Recommendation[] }>({
     queryKey: ["/api/recommendations"],
   });
 
+  const { data: dashboardData } = useQuery({
+    queryKey: ["/api/dashboard/stats"],
+  });
+
   const recommendations = data?.recommendations || [];
+
+  const getHFAnalysis = async () => {
+    const currentReading = (dashboardData as any)?.currentReading;
+    setHfLoading(true);
+    try {
+      const result = await apiRequest("POST", "/api/ai/hf-advice", {
+        dustLevel: currentReading?.dustLevel || 0,
+        temperature: currentReading?.temperature || 30,
+        efficiency: currentReading?.efficiencyPercent || 85,
+        energyOutput: currentReading?.energyOutput || 0,
+        sunlightIntensity: currentReading?.sunlightIntensity || 0,
+        tiltAngle: currentReading?.tiltAngle || 32,
+        context: "recommendations",
+      });
+      if (result.success && result.advice) {
+        setHfAnalysis(result.advice);
+        setHfSource(result.source || "HuggingFace");
+        toast({ title: "AI Analysis Ready", description: "HuggingFace Mistral AI has analyzed your system" });
+      } else if (result.needsKey) {
+        toast({
+          title: "HF API Key Required",
+          description: "Add HF_API_KEY to your environment secrets to enable AI analysis",
+          variant: "destructive",
+        });
+      } else {
+        toast({ title: "AI Unavailable", description: result.error || "Could not reach HuggingFace", variant: "destructive" });
+      }
+    } catch {
+      toast({ title: "Error", description: "Failed to get AI analysis", variant: "destructive" });
+    } finally {
+      setHfLoading(false);
+    }
+  };
 
   const implementMutation = useMutation({
     mutationFn: async (id: string) => {
@@ -74,12 +116,46 @@ export default function Recommendations() {
 
   return (
     <div className="space-y-6" data-testid="page-recommendations">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Smart Recommendations</h1>
-        <p className="text-sm text-muted-foreground">
-          AI-powered optimization suggestions ranked by impact and urgency
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Smart Recommendations</h1>
+          <p className="text-sm text-muted-foreground">
+            AI-powered optimization suggestions ranked by impact and urgency
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={getHFAnalysis}
+          disabled={hfLoading}
+          className="gap-1.5 shrink-0"
+          data-testid="button-hf-analysis"
+        >
+          {hfLoading ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Sparkles className="h-3.5 w-3.5" />
+          )}
+          {hfLoading ? "Analyzing..." : "HuggingFace AI Analysis"}
+        </Button>
       </div>
+
+      {hfAnalysis && (
+        <Card data-testid="card-hf-analysis">
+          <CardContent className="pt-4 space-y-2">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 text-green-600 shrink-0" />
+              <span className="text-sm font-medium">HuggingFace AI Analysis</span>
+              <Badge variant="secondary" className="ml-auto text-xs">{hfSource}</Badge>
+            </div>
+            <div className="rounded-md bg-muted/40 border p-3">
+              <p className="text-sm leading-relaxed whitespace-pre-wrap" data-testid="text-hf-analysis">
+                {hfAnalysis}
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-2">

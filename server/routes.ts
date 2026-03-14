@@ -1221,4 +1221,397 @@ export function registerRoutes(app: Express) {
       });
     }
   });
+
+  // ============================================================
+  // DIRECT HUGGINGFACE AI ADVICE (primary AI for recommendations)
+  // ============================================================
+  app.post("/api/ai/hf-advice", async (req: Request, res: Response) => {
+    try {
+      const {
+        dustLevel = 0,
+        temperature = 30,
+        efficiency = 85,
+        energyOutput = 0,
+        sunlightIntensity = 0,
+        tiltAngle = 32,
+        aqiPm25 = null,
+        aqiCity = null,
+        context = "recommendations",
+      } = req.body;
+
+      const hfApiKey = process.env.HF_API_KEY;
+
+      if (!hfApiKey) {
+        return res.status(200).json({
+          success: false,
+          advice: null,
+          error: "HF_API_KEY not set",
+          needsKey: true,
+        });
+      }
+
+      const aqiContext = aqiPm25
+        ? `Air Quality: PM2.5 is ${aqiPm25} µg/m³ in ${aqiCity || "selected location"}. `
+        : "";
+
+      const prompt = `<s>[INST] You are a solar panel optimization expert AI. Analyze the following solar panel data and provide specific, actionable recommendations.
+
+Solar Panel Data:
+- Dust Level: ${dustLevel}/10
+- Temperature: ${temperature}°C
+- Efficiency: ${efficiency}%
+- Energy Output: ${energyOutput} W
+- Sunlight Intensity: ${sunlightIntensity} W/m²
+- Tilt Angle: ${tiltAngle}°
+${aqiContext}
+${aqiPm25 ? `AQI Impact Analysis: If PM2.5 (${aqiPm25} µg/m³) remains at this level for 7 days, predict the maintenance impact on solar panels. PM2.5 particles settle on panels and reduce light absorption.` : ""}
+
+Provide:
+1. Top 3 specific maintenance recommendations
+2. Predicted efficiency impact if no action is taken
+3. Priority actions (High/Medium/Low)
+${aqiPm25 ? "4. AQI-specific maintenance advice and 7-day dust accumulation prediction" : ""}
+
+Keep response concise and practical. [/INST]</s>`;
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 25000);
+
+      try {
+        const hfResponse = await fetch(
+          "https://api-inference.huggingface.co/models/mistralai/Mistral-7B-Instruct-v0.1",
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${hfApiKey}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              inputs: prompt,
+              parameters: {
+                max_new_tokens: 600,
+                temperature: 0.7,
+                top_p: 0.9,
+                do_sample: true,
+                return_full_text: false,
+              },
+            }),
+            signal: controller.signal,
+          }
+        );
+
+        clearTimeout(timeoutId);
+
+        if (!hfResponse.ok) {
+          const errText = await hfResponse.text();
+          throw new Error(`HuggingFace API error ${hfResponse.status}: ${errText}`);
+        }
+
+        const hfResult = await hfResponse.json();
+        let advice = "";
+
+        if (Array.isArray(hfResult) && hfResult[0]?.generated_text) {
+          advice = hfResult[0].generated_text;
+        } else if (hfResult.generated_text) {
+          advice = hfResult.generated_text;
+        } else if (hfResult.error) {
+          throw new Error(`HuggingFace model error: ${hfResult.error}`);
+        }
+
+        advice = advice.trim();
+
+        return res.json({
+          success: true,
+          advice,
+          source: "HuggingFace-Mistral-7B",
+          timestamp: new Date().toISOString(),
+        });
+      } catch (fetchErr) {
+        clearTimeout(timeoutId);
+        throw fetchErr;
+      }
+    } catch (error) {
+      const errMsg = error instanceof Error ? error.message : String(error);
+      console.error("HuggingFace AI error:", errMsg);
+      return res.status(200).json({
+        success: false,
+        advice: null,
+        error: errMsg,
+      });
+    }
+  });
+
+  // ============================================================
+  // AQI DATA ROUTE — WAQI (World Air Quality Index) free API
+  // ============================================================
+  app.get("/api/aqi", async (req: Request, res: Response) => {
+    try {
+      const city = (req.query.city as string) || "Delhi";
+
+      // WAQI API — works with "demo" token for most major cities
+      const waqiToken = process.env.WAQI_TOKEN || "demo";
+      const waqiUrl = `https://api.waqi.info/feed/${encodeURIComponent(city)}/?token=${waqiToken}`;
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 8000);
+
+      try {
+        const aqResponse = await fetch(waqiUrl, {
+          headers: { Accept: "application/json" },
+          signal: controller.signal,
+        });
+        clearTimeout(timeoutId);
+
+        if (!aqResponse.ok) {
+          throw new Error(`WAQI returned ${aqResponse.status}`);
+        }
+
+        const aqData = await aqResponse.json();
+
+        if (aqData.status !== "ok") {
+          return res.json({
+            success: false,
+            city,
+            error: aqData.data === "Unknown station" 
+              ? `No AQI station found for "${city}". Try a major city like Delhi or Mumbai.`
+              : `WAQI error: ${aqData.data}`,
+            pm25: null,
+            aqi: null,
+          });
+        }
+
+        const data = aqData.data;
+        const aqiValue: number = data.aqi;
+        const pm25Value: number | null = data.iaqi?.pm25?.v ?? null;
+        const stationName: string = data.city?.name || city;
+        const lastUpdated: string = data.time?.s || "";
+
+        // If pm25 is not available, derive from AQI
+        const pm25 = pm25Value !== null ? pm25Value : derivePM25FromAQI(aqiValue);
+        const aqiCategory = getAQICategory(aqiValue);
+
+        return res.json({
+          success: true,
+          city,
+          stationName,
+          lastUpdated,
+          pm25: Number(pm25.toFixed(1)),
+          aqi: aqiValue,
+          category: aqiCategory.category,
+          color: aqiCategory.color,
+          maintenanceRisk: getMaintenanceRisk(pm25),
+        });
+      } catch (fetchErr) {
+        clearTimeout(timeoutId);
+        throw fetchErr;
+      }
+    } catch (error) {
+      const errMsg = error instanceof Error ? error.message : String(error);
+      console.error("AQI fetch error:", errMsg);
+      return res.status(500).json({
+        success: false,
+        error: errMsg,
+        pm25: null,
+        aqi: null,
+      });
+    }
+  });
+
+  // ============================================================
+  // AQI AI EXPLANATION ROUTE — HuggingFace Mistral for AQI impact
+  // ============================================================
+  app.post("/api/aqi/ai-explain", async (req: Request, res: Response) => {
+    try {
+      const {
+        city = "Delhi",
+        pm25 = 0,
+        aqi = 0,
+        category = "Unknown",
+        dustLevel = 0,
+        efficiency = 85,
+        temperature = 30,
+      } = req.body;
+
+      const hfApiKey = process.env.HF_API_KEY;
+
+      if (!hfApiKey) {
+        // Provide rule-based fallback when no HF key is set
+        const sevenDayDust = Math.min(10, dustLevel + (pm25 / 35) * 2.5);
+        const efficiencyLoss = ((sevenDayDust - dustLevel) / 10) * 20;
+        return res.json({
+          success: true,
+          explanation: `At PM2.5 of ${pm25} µg/m³ (AQI ${aqi} — ${category}) in ${city}, fine particulate matter settles on solar panel surfaces, blocking light absorption. Over 7 days at this level, estimated dust accumulation will rise from ${Number(dustLevel).toFixed(1)}/10 to ~${sevenDayDust.toFixed(1)}/10, reducing efficiency by ~${efficiencyLoss.toFixed(1)}%. ${pm25 > 55 ? "Current AQI is Poor — panel cleaning every 2-3 days is strongly recommended to prevent significant power loss." : pm25 > 35 ? "Moderate AQI — clean panels every 5-7 days to maintain optimal output." : "AQI is acceptable — standard weekly cleaning schedule is sufficient."} Without cleaning over 7 days, output could drop by up to ${efficiencyLoss.toFixed(0)}%.`,
+          source: "Rule-Based-Fallback",
+          city,
+          pm25,
+          aqi,
+          isFallback: true,
+          needsKey: true,
+        });
+      }
+
+      const prompt = `<s>[INST] You are a solar panel maintenance expert. Explain the impact of current air quality on solar panels.
+
+Current Data:
+- City: ${city}
+- PM2.5: ${pm25} µg/m³ (AQI: ${aqi} — ${category})
+- Panel Dust Level: ${dustLevel}/10
+- Panel Efficiency: ${efficiency}%
+- Temperature: ${temperature}°C
+
+Analyze and explain:
+1. How this PM2.5 level affects solar panel dust accumulation
+2. If PM2.5 stays at ${pm25} µg/m³ for 7 days — what will happen to panel efficiency and maintenance needs?
+3. Recommended cleaning frequency based on this AQI
+4. Estimated efficiency loss over 7 days without cleaning
+
+Be specific with numbers. Keep response under 200 words. [/INST]</s>`;
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 25000);
+
+      try {
+        const hfResponse = await fetch(
+          "https://api-inference.huggingface.co/models/mistralai/Mistral-7B-Instruct-v0.1",
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${hfApiKey}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              inputs: prompt,
+              parameters: {
+                max_new_tokens: 300,
+                temperature: 0.6,
+                top_p: 0.9,
+                do_sample: true,
+                return_full_text: false,
+              },
+            }),
+            signal: controller.signal,
+          }
+        );
+
+        clearTimeout(timeoutId);
+
+        if (!hfResponse.ok) {
+          throw new Error(`HuggingFace error ${hfResponse.status}`);
+        }
+
+        const hfResult = await hfResponse.json();
+        let explanation = "";
+
+        if (Array.isArray(hfResult) && hfResult[0]?.generated_text) {
+          explanation = hfResult[0].generated_text.trim();
+        } else if (hfResult.generated_text) {
+          explanation = hfResult.generated_text.trim();
+        } else if (hfResult.error) {
+          throw new Error(hfResult.error);
+        }
+
+        return res.json({
+          success: true,
+          explanation,
+          source: "HuggingFace-Mistral-7B",
+          city,
+          pm25,
+          aqi,
+        });
+      } catch (fetchErr) {
+        clearTimeout(timeoutId);
+        throw fetchErr;
+      }
+    } catch (error) {
+      const errMsg = error instanceof Error ? error.message : String(error);
+      console.error("AQI AI explain error:", errMsg);
+
+      // Return a rule-based fallback explanation when HF is unavailable
+      const { pm25 = 0, city = "city", aqi = 0, dustLevel = 0, efficiency = 85 } = req.body;
+      const sevenDayDust = Math.min(10, dustLevel + (pm25 / 35) * 2.5);
+      const efficiencyLoss = ((sevenDayDust - dustLevel) / 10) * 20;
+
+      return res.json({
+        success: true,
+        explanation: `At PM2.5 of ${pm25} µg/m³ (AQI ${aqi}) in ${city}, fine particulate matter settles on panel surfaces and reduces light transmission. Over 7 days at this level, dust accumulation is expected to increase from ${dustLevel.toFixed(1)}/10 to approximately ${sevenDayDust.toFixed(1)}/10, reducing efficiency by an estimated ${efficiencyLoss.toFixed(1)}%. ${pm25 > 55 ? "Current air quality is Poor — cleaning every 3-4 days is strongly recommended." : pm25 > 35 ? "Moderate AQI — cleaning every 5-7 days is advisable." : "AQI is acceptable — standard weekly cleaning schedule is sufficient."} Without cleaning, panel performance will drop below optimal levels within ${pm25 > 55 ? "3-4" : "5-7"} days.`,
+        source: "Rule-Based-Fallback",
+        city,
+        pm25,
+        aqi,
+        isFallback: true,
+      });
+    }
+  });
+
+  // ============================================================
+  // AQI CITIES LIST ROUTE — common Indian cities with AQI monitoring
+  // ============================================================
+  app.get("/api/aqi/cities", (_req: Request, res: Response) => {
+    res.json({
+      cities: [
+        "Delhi", "Mumbai", "Kolkata", "Chennai", "Bangalore",
+        "Hyderabad", "Ahmedabad", "Pune", "Jaipur", "Lucknow",
+        "Kanpur", "Nagpur", "Patna", "Indore", "Bhopal",
+        "Surat", "Vadodara", "Agra", "Varanasi", "Coimbatore",
+      ],
+    });
+  });
+}
+
+// ============================================================
+// HELPER FUNCTIONS: AQI CALCULATION
+// ============================================================
+
+function derivePM25FromAQI(aqi: number): number {
+  // Reverse mapping: approximate PM2.5 from AQI
+  const breakpoints = [
+    { pmLow: 0, pmHigh: 12.0, aqiLow: 0, aqiHigh: 50 },
+    { pmLow: 12.1, pmHigh: 35.4, aqiLow: 51, aqiHigh: 100 },
+    { pmLow: 35.5, pmHigh: 55.4, aqiLow: 101, aqiHigh: 150 },
+    { pmLow: 55.5, pmHigh: 150.4, aqiLow: 151, aqiHigh: 200 },
+    { pmLow: 150.5, pmHigh: 250.4, aqiLow: 201, aqiHigh: 300 },
+    { pmLow: 250.5, pmHigh: 500.4, aqiLow: 301, aqiHigh: 500 },
+  ];
+  const bp = breakpoints.find((b) => aqi >= b.aqiLow && aqi <= b.aqiHigh);
+  if (!bp) return aqi > 300 ? 300 : 0;
+  return ((bp.pmHigh - bp.pmLow) / (bp.aqiHigh - bp.aqiLow)) * (aqi - bp.aqiLow) + bp.pmLow;
+}
+
+function calculateAQIFromPM25(pm25: number): number {
+  // US EPA PM2.5 to AQI breakpoints
+  const breakpoints = [
+    { pmLow: 0, pmHigh: 12.0, aqiLow: 0, aqiHigh: 50 },
+    { pmLow: 12.1, pmHigh: 35.4, aqiLow: 51, aqiHigh: 100 },
+    { pmLow: 35.5, pmHigh: 55.4, aqiLow: 101, aqiHigh: 150 },
+    { pmLow: 55.5, pmHigh: 150.4, aqiLow: 151, aqiHigh: 200 },
+    { pmLow: 150.5, pmHigh: 250.4, aqiLow: 201, aqiHigh: 300 },
+    { pmLow: 250.5, pmHigh: 500.4, aqiLow: 301, aqiHigh: 500 },
+  ];
+
+  const bp = breakpoints.find((b) => pm25 >= b.pmLow && pm25 <= b.pmHigh);
+  if (!bp) return pm25 > 500 ? 500 : 0;
+
+  const aqi =
+    ((bp.aqiHigh - bp.aqiLow) / (bp.pmHigh - bp.pmLow)) *
+      (pm25 - bp.pmLow) +
+    bp.aqiLow;
+
+  return Math.round(aqi);
+}
+
+function getAQICategory(aqi: number): { category: string; color: string } {
+  if (aqi <= 50) return { category: "Good", color: "#00e400" };
+  if (aqi <= 100) return { category: "Moderate", color: "#ffff00" };
+  if (aqi <= 150) return { category: "Unhealthy for Sensitive Groups", color: "#ff7e00" };
+  if (aqi <= 200) return { category: "Unhealthy", color: "#ff0000" };
+  if (aqi <= 300) return { category: "Very Unhealthy", color: "#8f3f97" };
+  return { category: "Hazardous", color: "#7e0023" };
+}
+
+function getMaintenanceRisk(pm25: number): { level: string; daysToClean: number } {
+  if (pm25 <= 12) return { level: "Low", daysToClean: 14 };
+  if (pm25 <= 35) return { level: "Moderate", daysToClean: 7 };
+  if (pm25 <= 55) return { level: "High", daysToClean: 4 };
+  if (pm25 <= 150) return { level: "Very High", daysToClean: 2 };
+  return { level: "Critical", daysToClean: 1 };
 }
