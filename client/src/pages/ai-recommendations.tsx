@@ -110,7 +110,7 @@ export default function AIRecommendations() {
       } else {
         toast({
           title: "AI Unavailable",
-          description: result.error || "Could not reach HuggingFace AI",
+          description: result.error || "Could not reach AI",
           variant: "destructive",
         });
       }
