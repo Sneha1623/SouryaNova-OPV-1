@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Select,
@@ -8,6 +7,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Wind, MapPin } from "lucide-react";
+import { useCityContext } from "@/contexts/city-context";
 
 interface AQIData {
   success: boolean;
@@ -28,12 +28,12 @@ const CITIES = [
 ];
 
 export function AQIHeaderBadge() {
-  const [selectedCity, setSelectedCity] = useState("Delhi");
+  const { globalCity, setGlobalCity } = useCityContext();
 
   const { data: aqiData } = useQuery<AQIData>({
-    queryKey: ["/api/aqi", selectedCity],
+    queryKey: ["/api/aqi", globalCity],
     queryFn: async () => {
-      const response = await fetch(`/api/aqi?city=${encodeURIComponent(selectedCity)}`);
+      const response = await fetch(`/api/aqi?city=${encodeURIComponent(globalCity)}`);
       return response.json();
     },
     staleTime: 5 * 60 * 1000,
@@ -45,7 +45,7 @@ export function AQIHeaderBadge() {
     <div className="flex items-center gap-2" data-testid="header-aqi-badge">
       <div className="flex items-center gap-1.5">
         <MapPin className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-        <Select value={selectedCity} onValueChange={setSelectedCity}>
+        <Select value={globalCity} onValueChange={setGlobalCity}>
           <SelectTrigger
             className="h-8 border-0 bg-transparent px-1 text-sm font-medium shadow-none focus:ring-0 gap-1 w-auto"
             data-testid="select-header-city"

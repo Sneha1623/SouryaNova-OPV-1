@@ -8,6 +8,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { ThemeProvider } from "@/components/theme-provider";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { AQIHeaderBadge } from "@/components/aqi-header-badge";
+import { CityProvider } from "@/contexts/city-context";
 import Dashboard from "@/pages/dashboard";
 import Analytics from "@/pages/analytics";
 import Recommendations from "@/pages/recommendations";
@@ -46,6 +47,7 @@ function App() {
 
   return (
     <QueryClientProvider client={queryClient}>
+      <CityProvider>
       <ThemeProvider defaultTheme="light" storageKey="solar-optimizer-theme">
         <TooltipProvider>
           <SidebarProvider style={style as React.CSSProperties}>
@@ -72,6 +74,7 @@ function App() {
           <Toaster />
         </TooltipProvider>
       </ThemeProvider>
+      </CityProvider>
     </QueryClientProvider>
   );
 }

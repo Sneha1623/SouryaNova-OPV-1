@@ -23,6 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useCityContext } from "@/contexts/city-context";
 
 interface HFAdvice {
   success: boolean;
@@ -53,7 +54,8 @@ const CITIES = [
 export default function AIRecommendations() {
   const [isLoading, setIsLoading] = useState(false);
   const [hfResponse, setHfResponse] = useState<HFAdvice | null>(null);
-  const [selectedCity, setSelectedCity] = useState("Delhi");
+  const { globalCity } = useCityContext();
+  const [selectedCity, setSelectedCity] = useState(() => globalCity);
   const { toast } = useToast();
 
   const { data: dashboardData } = useQuery({
@@ -302,6 +304,7 @@ export default function AIRecommendations() {
 
       {/* Full AQI Widget with AI Explanation */}
       <AQIWidget
+        city={selectedCity}
         dustLevel={currentReading?.dustLevel}
         efficiency={currentReading?.efficiencyPercent}
         temperature={currentReading?.temperature}

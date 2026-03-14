@@ -45,14 +45,16 @@ interface AQIWidgetProps {
   dustLevel?: number;
   efficiency?: number;
   temperature?: number;
+  city?: string;
 }
 
-export function AQIWidget({ compact = false, dustLevel = 0, efficiency = 85, temperature = 30 }: AQIWidgetProps) {
-  const [selectedCity, setSelectedCity] = useState("Delhi");
+export function AQIWidget({ compact = false, dustLevel = 0, efficiency = 85, temperature = 30, city: cityProp }: AQIWidgetProps) {
+  const [internalCity, setInternalCity] = useState("Delhi");
+  const selectedCity = cityProp ?? internalCity;
   const [explanation, setExplanation] = useState<AQIExplanation | null>(null);
   const [explaining, setExplaining] = useState(false);
 
-  const { data: aqiData, isLoading, refetch, isFetching } = useQuery<AQIData>({
+  const { data: aqiData, isLoading, isFetching } = useQuery<AQIData>({
     queryKey: ["/api/aqi", selectedCity],
     queryFn: async () => {
       const response = await fetch(`/api/aqi?city=${encodeURIComponent(selectedCity)}`);
@@ -62,7 +64,7 @@ export function AQIWidget({ compact = false, dustLevel = 0, efficiency = 85, tem
   });
 
   const handleCityChange = (city: string) => {
-    setSelectedCity(city);
+    setInternalCity(city);
     setExplanation(null);
   };
 
