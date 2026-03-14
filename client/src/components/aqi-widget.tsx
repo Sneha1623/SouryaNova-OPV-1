@@ -10,7 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Wind, Sparkles, AlertTriangle, RefreshCw, Loader2 } from "lucide-react";
+import { Wind, Sparkles, AlertTriangle, Loader2 } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
 
 interface AQIData {
@@ -167,34 +167,11 @@ export function AQIWidget({ compact = false, dustLevel = 0, efficiency = 85, tem
 
   return (
     <Card data-testid="widget-aqi-full">
-      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-3">
+      <CardHeader className="pb-3">
         <CardTitle className="text-base font-semibold flex items-center gap-2">
           <Wind className="h-5 w-5" />
           Air Quality Index (AQI)
         </CardTitle>
-        <div className="flex items-center gap-2 flex-wrap">
-          <Select value={selectedCity} onValueChange={handleCityChange}>
-            <SelectTrigger className="w-36" data-testid="select-aqi-city">
-              <SelectValue placeholder="Select city" />
-            </SelectTrigger>
-            <SelectContent>
-              {CITIES.map((city) => (
-                <SelectItem key={city} value={city}>
-                  {city}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button
-            size="icon"
-            variant="outline"
-            onClick={() => refetch()}
-            disabled={isFetching}
-            data-testid="button-aqi-refresh"
-          >
-            <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />
-          </Button>
-        </div>
       </CardHeader>
 
       <CardContent className="space-y-4">
