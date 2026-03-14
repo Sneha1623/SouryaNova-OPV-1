@@ -7,6 +7,7 @@ import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { ThemeProvider } from "@/components/theme-provider";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { AQIHeaderBadge } from "@/components/aqi-header-badge";
 import Dashboard from "@/pages/dashboard";
 import Analytics from "@/pages/analytics";
 import Recommendations from "@/pages/recommendations";
@@ -51,10 +52,13 @@ function App() {
             <div className="flex h-screen w-full">
               <AppSidebar />
               <div className="flex flex-col flex-1 overflow-hidden">
-                <header className="glass-header p-4">
-                  <div className="flex items-center justify-between">
+                <header className="glass-header px-4 py-2">
+                  <div className="flex items-center justify-between gap-3">
                     <SidebarTrigger data-testid="button-sidebar-toggle" />
-                    <ThemeToggle />
+                    <div className="flex items-center gap-3 flex-1 justify-end">
+                      <AQIHeaderBadge />
+                      <ThemeToggle />
+                    </div>
                   </div>
                 </header>
                 <main className="flex-1 overflow-auto">
