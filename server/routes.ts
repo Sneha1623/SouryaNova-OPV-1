@@ -1379,50 +1379,10 @@ Keep response concise and practical. [/INST]</s>`;
       const timeoutId = setTimeout(() => controller.abort(), 10000);
 
       try {
-        // Step 1: Find the correct station UID for this Indian city
-        let stationUid: number | null = INDIAN_CITY_UIDS[city] ?? null;
-
-        if (!stationUid) {
-          // Search WAQI and filter results to only stations matching the city name
-          const searchUrl = `https://api.waqi.info/search/?token=${waqiToken}&keyword=${encodeURIComponent(city + " India")}`;
-          console.log(`[AQI] Searching WAQI for: "${city} India"`);
-
-          const searchResp = await fetch(searchUrl, {
-            headers: { Accept: "application/json" },
-            signal: controller.signal,
-          });
-
-          if (searchResp.ok) {
-            const searchData = await searchResp.json();
-            if (searchData.status === "ok" && Array.isArray(searchData.data)) {
-              // Filter: only accept results where station name contains the city name
-              const cityLower = city.toLowerCase();
-              const match = searchData.data.find((s: any) =>
-                s.station?.name?.toLowerCase().includes(cityLower)
-              );
-              if (match) {
-                stationUid = match.uid;
-                console.log(`[AQI] Search matched UID ${stationUid} for "${city}": ${match.station?.name}`);
-              } else if (searchData.data.length > 0) {
-                // No exact city match — check if any result is clearly in India
-                const indiaMatch = searchData.data.find((s: any) =>
-                  s.station?.name?.toLowerCase().includes("india")
-                );
-                if (indiaMatch) {
-                  stationUid = indiaMatch.uid;
-                  console.log(`[AQI] India match fallback UID ${stationUid} for "${city}": ${indiaMatch.station?.name}`);
-                }
-              }
-            }
-          }
-        } else {
-          console.log(`[AQI] Using hardcoded UID ${stationUid} for "${city}"`);
-        }
-
-        // Step 2: Fetch the AQI data from the station
-        const feedUrl = stationUid
-          ? `https://api.waqi.info/feed/@${stationUid}/?token=${waqiToken}`
-          : `https://api.waqi.info/feed/${encodeURIComponent(city)}/?token=${waqiToken}`;
+        // Use city name directly in the feed URL — this works correctly with
+        // both the demo token and real tokens, unlike station UIDs which the
+        // demo token ignores and returns wrong city data.
+        const feedUrl = `https://api.waqi.info/feed/${encodeURIComponent(city)}/?token=${waqiToken}`;
 
         console.log(`[AQI] Fetching: ${feedUrl}`);
         const aqResponse = await fetch(feedUrl, {
