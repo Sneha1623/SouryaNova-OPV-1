@@ -50,3 +50,4 @@ integrations = ["javascript_mem_db:1.0.0"]
 [userenv]
 
 [userenv.shared]
+WAQI_TOKEN = "e1347a5f19e9478f8380ea24971a36868c572460"
