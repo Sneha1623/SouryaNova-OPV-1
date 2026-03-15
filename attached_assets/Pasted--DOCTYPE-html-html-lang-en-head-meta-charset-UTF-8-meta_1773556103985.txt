@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AQI Monitor - WAQI API Test</title>
+    <style>
+        :root {
+            --bg-color: #f4f7f6;
+            --card-bg: #ffffff;
+            --text-color: #333;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            transition: background-color 0.5s ease;
+        }
+        .container {
+            background: var(--card-bg);
+            padding: 2rem;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 450px;
+            text-align: center;
+        }
+        input {
+            width: 70%;
+            padding: 12px;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            outline: none;
+            font-size: 1rem;
+        }
+        button {
+            padding: 12px 20px;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background 0.3s;
+        }
+        button:hover { background-color: #0056b3; }
+        .result-box {
+            margin-top: 2rem;
+            display: none;
+        }
+        .aqi-value {
+            font-size: 4rem;
+            font-weight: bold;
+            margin: 10px 0;
+        }
+        .status-label {
+            font-size: 1.5rem;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+        .details { font-size: 0.9rem; color: #666; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="container" id="app-container">
+    <h2>AQI City Search</h2>
+    <div style="display: flex; gap: 10px; justify-content: center;">
+        <input type="text" id="cityInput" placeholder="Enter city (e.g. Rourkela)">
+        <button onclick="fetchAQI()">Check</button>
+    </div>
+
+    <div class="result-box" id="resultBox">
+        <h3 id="cityName">City Name</h3>
+        <div class="aqi-value" id="aqiVal">--</div>
+        <div class="status-label" id="statusLabel">Good</div>
+        <div class="details" id="updateTime">Last updated: --</div>
+        <div class="details" id="dominantPol">Dominant Pollutant: --</div>
+    </div>
+</div>
+
+<script>
+    // Replace this with your real token from https://aqicn.org/api/
+    const API_TOKEN = "demo"; 
+
+    async function fetchAQI() {
+        const city = document.getElementById('cityInput').value;
+        if (!city) return alert("Please enter a city name!");
+
+        const url = `https://api.waqi.info/feed/${city}/?token=${API_TOKEN}`;
+
+        try {
+            const response = await fetch(url);
+            const json = await response.json();
+
+            if (json.status === "ok") {
+                displayData(json.data);
+            } else {
+                alert("City not found or API error. Try 'Bhubaneswar' or 'Delhi'.");
+            }
+        } catch (error) {
+            console.error("Error fetching data:", error);
+        }
+    }
+
+    function displayData(data) {
+        document.getElementById('resultBox').style.display = "block";
+        document.getElementById('cityName').innerText = data.city.name;
+        document.getElementById('aqiVal').innerText = data.aqi;
+        document.getElementById('updateTime').innerText = `Updated: ${data.time.s}`;
+        document.getElementById('dominantPol').innerText = `Primary Pollutant: ${data.dominentpol.toUpperCase()}`;
+
+        updateColors(data.aqi);
+    }
+
+    function updateColors(aqi) {
+        let color, label;
+        if (aqi <= 50) { color = "#00e400"; label = "Good"; }
+        else if (aqi <= 100) { color = "#ffff00"; label = "Moderate"; }
+        else if (aqi <= 150) { color = "#ff7e00"; label = "Unhealthy for Sensitive Groups"; }
+        else if (aqi <= 200) { color = "#ff0000"; label = "Unhealthy"; }
+        else if (aqi <= 300) { color = "#8f3f97"; label = "Very Unhealthy"; }
+        else { color = "#7e0023"; label = "Hazardous"; }
+
+        document.getElementById('statusLabel').innerText = label;
+        document.getElementById('statusLabel').style.color = (aqi > 50 && aqi <= 100) ? "#333" : color;
+        document.getElementById('aqiVal').style.color = (aqi > 50 && aqi <= 100) ? "#333" : color;
+        
+        // Dynamic background fade
+        document.body.style.backgroundColor = color + "22"; // Light version of color
+    }
+</script>
+
+</body>
+</html>
