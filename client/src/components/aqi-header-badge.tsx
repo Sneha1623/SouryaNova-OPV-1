@@ -36,7 +36,8 @@ export function AQIHeaderBadge() {
       const response = await fetch(`/api/aqi?city=${encodeURIComponent(globalCity)}`);
       return response.json();
     },
-    staleTime: 5 * 60 * 1000,
+    staleTime: 0,
+    gcTime: 0,
     refetchInterval: 10 * 60 * 1000,
     refetchIntervalInBackground: false,
   });

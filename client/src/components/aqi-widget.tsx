@@ -60,7 +60,8 @@ export function AQIWidget({ compact = false, dustLevel = 0, efficiency = 85, tem
       const response = await fetch(`/api/aqi?city=${encodeURIComponent(selectedCity)}`);
       return response.json();
     },
-    staleTime: 5 * 60 * 1000,
+    staleTime: 0,
+    gcTime: 0,
   });
 
   const handleCityChange = (city: string) => {
