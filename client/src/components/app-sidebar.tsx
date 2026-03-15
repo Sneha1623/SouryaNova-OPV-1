@@ -1,4 +1,4 @@
-import { Home, TrendingUp, Lightbulb, Activity, Settings, BarChart3, Grid3x3, FileText, Sparkles } from "lucide-react";
+import { Home, TrendingUp, Lightbulb, Activity, Settings, BarChart3, Grid3x3, FileText } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import {
   Sidebar,
@@ -37,12 +37,6 @@ const menuItems = [
     url: "/recommendations",
     icon: Lightbulb,
     testId: "link-recommendations",
-  },
-  {
-    title: "AWS AI",
-    url: "/ai-recommendations",
-    icon: Sparkles,
-    testId: "link-ai-recommendations",
   },
   {
     title: "System Health",
