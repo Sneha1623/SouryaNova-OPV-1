@@ -65,10 +65,12 @@ export default function AIRecommendations() {
   const { data: aqiData } = useQuery<AQIData>({
     queryKey: ["/api/aqi", selectedCity],
     queryFn: async () => {
+      console.log(`[AI Recommendations] Fetching AQI for: ${selectedCity}`);
       const response = await fetch(`/api/aqi?city=${encodeURIComponent(selectedCity)}`);
       return response.json();
     },
-    staleTime: 5 * 60 * 1000,
+    staleTime: 0,
+    gcTime: 0,
   });
 
   const getHFAdvice = async () => {

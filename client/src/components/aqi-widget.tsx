@@ -54,9 +54,10 @@ export function AQIWidget({ compact = false, dustLevel = 0, efficiency = 85, tem
   const [explanation, setExplanation] = useState<AQIExplanation | null>(null);
   const [explaining, setExplaining] = useState(false);
 
-  const { data: aqiData, isLoading, isFetching } = useQuery<AQIData>({
+  const { data: aqiData, isLoading, isFetching, refetch } = useQuery<AQIData>({
     queryKey: ["/api/aqi", selectedCity],
     queryFn: async () => {
+      console.log(`[AQI Widget] Fetching AQI for: ${selectedCity}`);
       const response = await fetch(`/api/aqi?city=${encodeURIComponent(selectedCity)}`);
       return response.json();
     },
@@ -65,8 +66,10 @@ export function AQIWidget({ compact = false, dustLevel = 0, efficiency = 85, tem
   });
 
   const handleCityChange = (city: string) => {
+    console.log(`[AQI Widget] City changed to: ${city}`);
     setInternalCity(city);
     setExplanation(null);
+    setTimeout(() => refetch(), 0);
   };
 
   const handleExplain = async () => {
