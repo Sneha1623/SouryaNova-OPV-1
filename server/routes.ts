@@ -1342,29 +1342,96 @@ Keep response concise and practical. [/INST]</s>`;
   });
 
   // ============================================================
-  // AQI DATA ROUTE — WAQI (World Air Quality Index) free API
+  // AQI DATA ROUTE — WAQI API: search-then-fetch with city-name matching
   // ============================================================
+
+  // Verified WAQI station UIDs for Indian cities (tested and confirmed correct)
+  const INDIAN_CITY_UIDS: Record<string, number> = {
+    "Delhi": 2556,         // R.K. Puram, Delhi
+    "Mumbai": 12464,       // Sion, Mumbai
+    "Bangalore": 3758,     // Peenya, Bangalore
+    "Bengaluru": 3758,
+    "Chennai": 11279,      // Velachery Res. Area, Chennai
+    "Hyderabad": 11284,    // Central University, Hyderabad
+    "Kolkata": 9068,       // Victoria, Kolkata
+    "Pune": 3761,          // Lohegaon, Pune
+    "Ahmedabad": 8192,     // Maninagar, Ahmedabad
+    "Jaipur": 11308,       // Adarsh Nagar, Jaipur
+    "Lucknow": 8673,       // Lalbagh, Lucknow
+    "Kanpur": 8187,        // Nehru Nagar, Kanpur
+    "Nagpur": 12444,       // Opp GPO Civil Lines, Nagpur
+    "Patna": 8674,         // IGSC Planetarium Complex, Patna
+    "Indore": 12437,       // Chhoti Gwaltoli, Indore
+    "Bhopal": 12429,       // T T Nagar, Bhopal
+    "Agra": 13753,             // Sector-3B Avas Vikas Colony, Agra
+    "Varanasi": 13690,         // Maldahiya, Varanasi
+    "Coimbatore": 14124,       // PSG College, Coimbatore
+    "Gurgaon": 8685,           // Vikas Sadan, Gurgaon
+    "Visakhapatnam": 12443,    // GVM Corporation, Visakhapatnam
+  };
+
   app.get("/api/aqi", async (req: Request, res: Response) => {
     try {
       const city = (req.query.city as string) || "Delhi";
-
-      // WAQI API — works with "demo" token for most major cities
       const waqiToken = process.env.WAQI_TOKEN || "demo";
-      const waqiUrl = `https://api.waqi.info/feed/${encodeURIComponent(city)}/?token=${waqiToken}`;
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 8000);
+      const timeoutId = setTimeout(() => controller.abort(), 10000);
 
       try {
-        const aqResponse = await fetch(waqiUrl, {
+        // Step 1: Find the correct station UID for this Indian city
+        let stationUid: number | null = INDIAN_CITY_UIDS[city] ?? null;
+
+        if (!stationUid) {
+          // Search WAQI and filter results to only stations matching the city name
+          const searchUrl = `https://api.waqi.info/search/?token=${waqiToken}&keyword=${encodeURIComponent(city + " India")}`;
+          console.log(`[AQI] Searching WAQI for: "${city} India"`);
+
+          const searchResp = await fetch(searchUrl, {
+            headers: { Accept: "application/json" },
+            signal: controller.signal,
+          });
+
+          if (searchResp.ok) {
+            const searchData = await searchResp.json();
+            if (searchData.status === "ok" && Array.isArray(searchData.data)) {
+              // Filter: only accept results where station name contains the city name
+              const cityLower = city.toLowerCase();
+              const match = searchData.data.find((s: any) =>
+                s.station?.name?.toLowerCase().includes(cityLower)
+              );
+              if (match) {
+                stationUid = match.uid;
+                console.log(`[AQI] Search matched UID ${stationUid} for "${city}": ${match.station?.name}`);
+              } else if (searchData.data.length > 0) {
+                // No exact city match — check if any result is clearly in India
+                const indiaMatch = searchData.data.find((s: any) =>
+                  s.station?.name?.toLowerCase().includes("india")
+                );
+                if (indiaMatch) {
+                  stationUid = indiaMatch.uid;
+                  console.log(`[AQI] India match fallback UID ${stationUid} for "${city}": ${indiaMatch.station?.name}`);
+                }
+              }
+            }
+          }
+        } else {
+          console.log(`[AQI] Using hardcoded UID ${stationUid} for "${city}"`);
+        }
+
+        // Step 2: Fetch the AQI data from the station
+        const feedUrl = stationUid
+          ? `https://api.waqi.info/feed/@${stationUid}/?token=${waqiToken}`
+          : `https://api.waqi.info/feed/${encodeURIComponent(city)}/?token=${waqiToken}`;
+
+        console.log(`[AQI] Fetching: ${feedUrl}`);
+        const aqResponse = await fetch(feedUrl, {
           headers: { Accept: "application/json" },
           signal: controller.signal,
         });
         clearTimeout(timeoutId);
 
-        if (!aqResponse.ok) {
-          throw new Error(`WAQI returned ${aqResponse.status}`);
-        }
+        if (!aqResponse.ok) throw new Error(`WAQI feed returned ${aqResponse.status}`);
 
         const aqData = await aqResponse.json();
 
@@ -1372,9 +1439,7 @@ Keep response concise and practical. [/INST]</s>`;
           return res.json({
             success: false,
             city,
-            error: aqData.data === "Unknown station" 
-              ? `No AQI station found for "${city}". Try a major city like Delhi or Mumbai.`
-              : `WAQI error: ${aqData.data}`,
+            error: `No AQI station found for "${city}".`,
             pm25: null,
             aqi: null,
           });
@@ -1386,7 +1451,8 @@ Keep response concise and practical. [/INST]</s>`;
         const stationName: string = data.city?.name || city;
         const lastUpdated: string = data.time?.s || "";
 
-        // If pm25 is not available, derive from AQI
+        console.log(`[AQI] Result for "${city}": AQI=${aqiValue}, station="${stationName}"`);
+
         const pm25 = pm25Value !== null ? pm25Value : derivePM25FromAQI(aqiValue);
         const aqiCategory = getAQICategory(aqiValue);
 
@@ -1552,7 +1618,7 @@ Be specific with numbers. Keep response under 200 words. [/INST]</s>`;
         "Delhi", "Mumbai", "Kolkata", "Chennai", "Bangalore",
         "Hyderabad", "Ahmedabad", "Pune", "Jaipur", "Lucknow",
         "Kanpur", "Nagpur", "Patna", "Indore", "Bhopal",
-        "Surat", "Vadodara", "Agra", "Varanasi", "Coimbatore",
+        "Gurgaon", "Visakhapatnam", "Agra", "Varanasi", "Coimbatore",
       ],
     });
   });

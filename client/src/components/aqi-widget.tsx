@@ -37,7 +37,7 @@ const CITIES = [
   "Delhi", "Mumbai", "Kolkata", "Chennai", "Bangalore",
   "Hyderabad", "Ahmedabad", "Pune", "Jaipur", "Lucknow",
   "Kanpur", "Nagpur", "Patna", "Indore", "Bhopal",
-  "Surat", "Vadodara", "Agra", "Varanasi", "Coimbatore",
+  "Gurgaon", "Visakhapatnam", "Agra", "Varanasi", "Coimbatore",
 ];
 
 interface AQIWidgetProps {

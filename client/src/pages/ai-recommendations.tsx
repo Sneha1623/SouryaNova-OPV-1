@@ -49,6 +49,7 @@ const CITIES = [
   "Delhi", "Mumbai", "Kolkata", "Chennai", "Bangalore",
   "Hyderabad", "Ahmedabad", "Pune", "Jaipur", "Lucknow",
   "Kanpur", "Nagpur", "Patna", "Indore", "Bhopal",
+  "Gurgaon", "Visakhapatnam", "Agra", "Varanasi", "Coimbatore",
 ];
 
 export default function AIRecommendations() {
