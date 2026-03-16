@@ -56,6 +56,21 @@ export default function PanelDetailPage() {
     enabled: !!panelId,
   });
 
+  const renameMutation = useMutation({
+    mutationFn: (name: string) =>
+      apiRequest("PATCH", `/api/panels/${panelId}/name`, { name }),
+    onSuccess: (_, name) => {
+      queryClient.invalidateQueries({ queryKey: [`/api/panels/${panelId}`] });
+      queryClient.invalidateQueries({ queryKey: ["/api/panels"] });
+      toast({ title: `Panel renamed to "${name || `Panel ${panelData?.panelNumber}`}"` });
+      setRenameOpen(false);
+      setRenameValue('');
+    },
+    onError: () => {
+      toast({ title: "Failed to rename panel", variant: "destructive" });
+    },
+  });
+
   if (error || (!isLoading && !panelData)) {
     return (
       <div className="flex h-full items-center justify-center p-6">
@@ -89,21 +104,6 @@ export default function PanelDetailPage() {
   const latestReading = panelData.currentReading;
   const recentReadings = panelData.recentReadings || [];
   const recommendations = recommendationsData?.recommendations || [];
-
-  const renameMutation = useMutation({
-    mutationFn: (name: string) =>
-      apiRequest("PATCH", `/api/panels/${panelId}/name`, { name }),
-    onSuccess: (_, name) => {
-      queryClient.invalidateQueries({ queryKey: [`/api/panels/${panelId}`] });
-      queryClient.invalidateQueries({ queryKey: ["/api/panels"] });
-      toast({ title: `Panel renamed to "${name || `Panel ${panel?.panelNumber}`}"` });
-      setRenameOpen(false);
-      setRenameValue('');
-    },
-    onError: () => {
-      toast({ title: "Failed to rename panel", variant: "destructive" });
-    },
-  });
 
   const handleRenameOpen = () => {
     setRenameValue(panel?.name || '');
