@@ -3,7 +3,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link } from "wouter";
 import {
   Search, Grid3x3, List, ChevronDown, AlertCircle,
-  Plus, Home, Building2, Briefcase, Factory, CheckCircle2, Trash2,
+  Plus, Home, Building2, Briefcase, Factory, CheckCircle2, Trash2, Pencil,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -12,8 +12,9 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,6 +34,7 @@ import { useToast } from "@/hooks/use-toast";
 type Panel = {
   id: string;
   panelNumber: number;
+  name?: string | null;
   location: string;
   status: 'active' | 'maintenance' | 'offline' | 'damaged';
   healthScore: number;
@@ -112,6 +114,8 @@ export default function PanelsPage() {
   const [panelCount, setPanelCount] = useState(1);
   const [addSuccess, setAddSuccess] = useState<number | null>(null);
   const [removePanelTarget, setRemovePanelTarget] = useState<Panel | null>(null);
+  const [renamePanelTarget, setRenamePanelTarget] = useState<Panel | null>(null);
+  const [renameValue, setRenameValue] = useState('');
   const { toast } = useToast();
 
   const { data, isLoading, error } = useQuery<{ panels: Panel[]; summary: PanelSummary }>({
@@ -143,6 +147,36 @@ export default function PanelsPage() {
       setRemovePanelTarget(null);
     },
   });
+
+  const renameMutation = useMutation({
+    mutationFn: ({ panel, name }: { panel: Panel; name: string }) =>
+      apiRequest("PATCH", `/api/panels/${panel.id}/name`, { name }),
+    onSuccess: (_, { panel, name }) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/panels"] });
+      queryClient.invalidateQueries({ queryKey: [`/api/panels/${panel.id}`] });
+      toast({ title: `Panel ${panel.panelNumber} renamed to "${name || `Panel ${panel.panelNumber}`}"` });
+      setRenamePanelTarget(null);
+      setRenameValue('');
+    },
+    onError: (_, { panel }) => {
+      toast({ title: `Failed to rename Panel ${panel.panelNumber}`, variant: "destructive" });
+    },
+  });
+
+  const handleRenameOpen = (panel: Panel) => {
+    setRenamePanelTarget(panel);
+    setRenameValue(panel.name || '');
+  };
+
+  const handleRenameClose = () => {
+    setRenamePanelTarget(null);
+    setRenameValue('');
+  };
+
+  const handleRenameConfirm = () => {
+    if (!renamePanelTarget) return;
+    renameMutation.mutate({ panel: renamePanelTarget, name: renameValue });
+  };
 
   const handleTierSelect = (tier: typeof TIERS[0]) => {
     setSelectedTier(tier);
@@ -381,15 +415,17 @@ export default function PanelsPage() {
                 >
                   <CardHeader className="pb-3">
                     <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <CardTitle className="text-lg font-bold font-mono">
-                          Panel {panel.panelNumber}
+                      <div className="min-w-0">
+                        <CardTitle className="text-lg font-bold truncate">
+                          {panel.name || `Panel ${panel.panelNumber}`}
                         </CardTitle>
-                        <p className="text-xs text-muted-foreground mt-1">{panel.location}</p>
+                        <p className="text-xs text-muted-foreground mt-1 font-mono">
+                          #{panel.panelNumber} · {panel.location}
+                        </p>
                       </div>
                       <Badge
                         variant="outline"
-                        className={cn("capitalize text-xs", getStatusColor(panel.status))}
+                        className={cn("capitalize text-xs flex-shrink-0", getStatusColor(panel.status))}
                         data-testid={`badge-status-${panel.panelNumber}`}
                       >
                         {panel.status}
@@ -450,14 +486,24 @@ export default function PanelsPage() {
                   </CardContent>
                 </Card>
                 </Link>
-                <button
-                  className="absolute top-2 right-2 invisible group-hover:visible p-1.5 rounded-md bg-background border border-border text-muted-foreground hover:text-destructive hover:border-destructive/40 transition-colors"
-                  onClick={(e) => { e.preventDefault(); e.stopPropagation(); setRemovePanelTarget(panel); }}
-                  data-testid={`button-remove-panel-${panel.panelNumber}`}
-                  aria-label={`Remove panel ${panel.panelNumber}`}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
+                <div className="absolute top-2 right-2 invisible group-hover:visible flex gap-1">
+                  <button
+                    className="p-1.5 rounded-md bg-background border border-border text-muted-foreground hover:text-foreground hover:border-foreground/40 transition-colors"
+                    onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleRenameOpen(panel); }}
+                    data-testid={`button-rename-panel-${panel.panelNumber}`}
+                    aria-label={`Rename panel ${panel.panelNumber}`}
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    className="p-1.5 rounded-md bg-background border border-border text-muted-foreground hover:text-destructive hover:border-destructive/40 transition-colors"
+                    onClick={(e) => { e.preventDefault(); e.stopPropagation(); setRemovePanelTarget(panel); }}
+                    data-testid={`button-remove-panel-${panel.panelNumber}`}
+                    aria-label={`Remove panel ${panel.panelNumber}`}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -472,11 +518,9 @@ export default function PanelsPage() {
                 >
                   <CardContent className="p-4">
                     <div className="flex items-center gap-4">
-                      <div className="flex-shrink-0 w-20">
-                        <p className="text-lg font-bold font-mono">#{panel.panelNumber}</p>
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm text-muted-foreground truncate">{panel.location}</p>
+                      <div className="flex-shrink-0 w-40 min-w-0">
+                        <p className="text-sm font-semibold truncate">{panel.name || `Panel ${panel.panelNumber}`}</p>
+                        <p className="text-xs text-muted-foreground font-mono">#{panel.panelNumber} · {panel.location}</p>
                       </div>
                       <Badge
                         variant="outline"
@@ -512,14 +556,24 @@ export default function PanelsPage() {
                         </div>
                       )}
                       <ChevronDown className="h-5 w-5 text-muted-foreground flex-shrink-0 -rotate-90" />
-                      <button
-                        className="invisible group-hover:visible p-1.5 rounded-md border border-border text-muted-foreground hover:text-destructive hover:border-destructive/40 transition-colors flex-shrink-0"
-                        onClick={(e) => { e.preventDefault(); e.stopPropagation(); setRemovePanelTarget(panel); }}
-                        data-testid={`button-remove-panel-row-${panel.panelNumber}`}
-                        aria-label={`Remove panel ${panel.panelNumber}`}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      <div className="invisible group-hover:visible flex gap-1 flex-shrink-0">
+                        <button
+                          className="p-1.5 rounded-md border border-border text-muted-foreground hover:text-foreground hover:border-foreground/40 transition-colors"
+                          onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleRenameOpen(panel); }}
+                          data-testid={`button-rename-panel-row-${panel.panelNumber}`}
+                          aria-label={`Rename panel ${panel.panelNumber}`}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          className="p-1.5 rounded-md border border-border text-muted-foreground hover:text-destructive hover:border-destructive/40 transition-colors"
+                          onClick={(e) => { e.preventDefault(); e.stopPropagation(); setRemovePanelTarget(panel); }}
+                          data-testid={`button-remove-panel-row-${panel.panelNumber}`}
+                          aria-label={`Remove panel ${panel.panelNumber}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
                   </CardContent>
                 </Card>
@@ -667,6 +721,48 @@ export default function PanelsPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* ── Rename Panel Dialog ── */}
+      <Dialog open={!!renamePanelTarget} onOpenChange={(open) => !open && handleRenameClose()}>
+        <DialogContent data-testid="dialog-rename-panel">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Pencil className="h-4 w-4" />
+              Rename Panel #{renamePanelTarget?.panelNumber}
+            </DialogTitle>
+            <DialogDescription>
+              Enter a custom name for this panel. Leave blank to use the default &ldquo;Panel {renamePanelTarget?.panelNumber}&rdquo;.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 py-2">
+            <Label htmlFor="rename-input">Panel name</Label>
+            <Input
+              id="rename-input"
+              value={renameValue}
+              onChange={(e) => setRenameValue(e.target.value)}
+              placeholder={`Panel ${renamePanelTarget?.panelNumber}`}
+              data-testid="input-rename-panel"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') handleRenameConfirm();
+                if (e.key === 'Escape') handleRenameClose();
+              }}
+              autoFocus
+            />
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={handleRenameClose}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleRenameConfirm}
+              disabled={renameMutation.isPending}
+              data-testid="button-confirm-rename"
+            >
+              {renameMutation.isPending ? "Saving..." : "Save Name"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

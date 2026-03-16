@@ -7,6 +7,7 @@ import { z } from "zod";
 export const panels = pgTable("panels", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   panelNumber: integer("panel_number").notNull().unique(), // 1-200
+  name: text("name"), // Custom user-defined name, e.g. "Rooftop North A"
   location: text("location").notNull(), // e.g., "Row 1, Col 5" or "A-12"
   installDate: timestamp("install_date").notNull().defaultNow(),
   healthScore: real("health_score").notNull().default(100), // 0-100

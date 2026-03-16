@@ -114,9 +114,11 @@ export default function PanelDetailPage() {
         </Link>
         <div className="flex-1">
           <h1 className="text-3xl font-bold tracking-tight" data-testid="heading-panel-detail">
-            Panel {panel.panelNumber}
+            {panel.name || `Panel ${panel.panelNumber}`}
           </h1>
-          <p className="text-muted-foreground mt-1">{panel.location}</p>
+          <p className="text-muted-foreground mt-1 font-mono text-sm">
+            #{panel.panelNumber} · {panel.location}
+          </p>
         </div>
         <Badge
           variant="outline"
