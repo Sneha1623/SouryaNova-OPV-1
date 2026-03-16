@@ -230,6 +230,22 @@ export function registerRoutes(app: Express) {
     }
   });
 
+  // Delete a panel
+  app.delete("/api/panels/:id", async (req: Request, res: Response) => {
+    try {
+      const { id } = req.params;
+      const panel = await storage.getPanelById(id);
+      if (!panel) {
+        return res.status(404).json({ error: "Panel not found" });
+      }
+      await storage.deletePanel(id);
+      res.json({ success: true, deleted: id });
+    } catch (error) {
+      console.error("Error deleting panel:", error);
+      res.status(500).json({ error: "Failed to delete panel" });
+    }
+  });
+
   // Generate sensor reading for a specific panel (Using Wokwi Simulator)
   app.post("/api/panels/:id/reading", async (req: Request, res: Response) => {
     try {

@@ -3,7 +3,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link } from "wouter";
 import {
   Search, Grid3x3, List, ChevronDown, AlertCircle,
-  Plus, Home, Building2, Briefcase, Factory, CheckCircle2,
+  Plus, Home, Building2, Briefcase, Factory, CheckCircle2, Trash2,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -14,6 +14,16 @@ import {
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Slider } from "@/components/ui/slider";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -101,6 +111,7 @@ export default function PanelsPage() {
   const [selectedTier, setSelectedTier] = useState<typeof TIERS[0] | null>(null);
   const [panelCount, setPanelCount] = useState(1);
   const [addSuccess, setAddSuccess] = useState<number | null>(null);
+  const [removePanelTarget, setRemovePanelTarget] = useState<Panel | null>(null);
   const { toast } = useToast();
 
   const { data, isLoading, error } = useQuery<{ panels: Panel[]; summary: PanelSummary }>({
@@ -117,6 +128,19 @@ export default function PanelsPage() {
     },
     onError: () => {
       toast({ title: "Failed to add panels", variant: "destructive" });
+    },
+  });
+
+  const removeMutation = useMutation({
+    mutationFn: (id: string) => apiRequest("DELETE", `/api/panels/${id}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/panels"] });
+      toast({ title: `Panel ${removePanelTarget?.panelNumber} removed` });
+      setRemovePanelTarget(null);
+    },
+    onError: () => {
+      toast({ title: "Failed to remove panel", variant: "destructive" });
+      setRemovePanelTarget(null);
     },
   });
 
@@ -349,7 +373,8 @@ export default function PanelsPage() {
         ) : viewMode === 'grid' ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4 pb-4">
             {filteredPanels.map((panel) => (
-              <Link key={panel.id} href={`/panels/${panel.id}`}>
+              <div key={panel.id} className="group relative">
+                <Link href={`/panels/${panel.id}`}>
                 <Card
                   className="hover-elevate active-elevate-2 cursor-pointer h-full"
                   data-testid={`card-panel-${panel.panelNumber}`}
@@ -424,13 +449,23 @@ export default function PanelsPage() {
                     )}
                   </CardContent>
                 </Card>
-              </Link>
+                </Link>
+                <button
+                  className="absolute top-2 right-2 invisible group-hover:visible p-1.5 rounded-md bg-background border border-border text-muted-foreground hover:text-destructive hover:border-destructive/40 transition-colors"
+                  onClick={(e) => { e.preventDefault(); e.stopPropagation(); setRemovePanelTarget(panel); }}
+                  data-testid={`button-remove-panel-${panel.panelNumber}`}
+                  aria-label={`Remove panel ${panel.panelNumber}`}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
             ))}
           </div>
         ) : (
           <div className="space-y-2 pb-4">
             {filteredPanels.map((panel) => (
-              <Link key={panel.id} href={`/panels/${panel.id}`}>
+              <div key={panel.id} className="group relative">
+              <Link href={`/panels/${panel.id}`}>
                 <Card
                   className="hover-elevate active-elevate-2 cursor-pointer"
                   data-testid={`row-panel-${panel.panelNumber}`}
@@ -477,10 +512,19 @@ export default function PanelsPage() {
                         </div>
                       )}
                       <ChevronDown className="h-5 w-5 text-muted-foreground flex-shrink-0 -rotate-90" />
+                      <button
+                        className="invisible group-hover:visible p-1.5 rounded-md border border-border text-muted-foreground hover:text-destructive hover:border-destructive/40 transition-colors flex-shrink-0"
+                        onClick={(e) => { e.preventDefault(); e.stopPropagation(); setRemovePanelTarget(panel); }}
+                        data-testid={`button-remove-panel-row-${panel.panelNumber}`}
+                        aria-label={`Remove panel ${panel.panelNumber}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
                     </div>
                   </CardContent>
                 </Card>
               </Link>
+              </div>
             ))}
           </div>
         )}
@@ -589,6 +633,40 @@ export default function PanelsPage() {
           )}
         </DialogContent>
       </Dialog>
+
+      {/* ── Remove Panel Confirmation ── */}
+      <AlertDialog
+        open={!!removePanelTarget}
+        onOpenChange={(open) => { if (!open) setRemovePanelTarget(null); }}
+      >
+        <AlertDialogContent data-testid="dialog-confirm-remove">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2">
+              <Trash2 className="h-5 w-5 text-destructive" />
+              Remove Panel {removePanelTarget?.panelNumber}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently remove{" "}
+              <span className="font-semibold text-foreground">
+                Panel {removePanelTarget?.panelNumber}
+              </span>{" "}
+              ({removePanelTarget?.location}) from the farm. All associated readings,
+              history, and data for this panel will be lost. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="button-cancel-remove">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground"
+              onClick={() => removePanelTarget && removeMutation.mutate(removePanelTarget.id)}
+              disabled={removeMutation.isPending}
+              data-testid="button-confirm-remove"
+            >
+              {removeMutation.isPending ? "Removing..." : "Remove Panel"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

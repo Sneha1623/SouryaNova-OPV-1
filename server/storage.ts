@@ -25,6 +25,7 @@ export interface IStorage {
   getPanelById(id: string): Promise<Panel | undefined>;
   getPanelByNumber(panelNumber: number): Promise<Panel | undefined>;
   createPanel(panel: InsertPanel): Promise<Panel>;
+  deletePanel(id: string): Promise<boolean>;
   updatePanelHealthScore(id: string, healthScore: number): Promise<Panel | undefined>;
   updatePanelStatus(id: string, status: string): Promise<Panel | undefined>;
   getPanelsWithCurrentReadings(): Promise<PanelWithCurrentReading[]>;
@@ -142,6 +143,10 @@ export class MemStorage implements IStorage {
     };
     this.panels.set(id, panel);
     return panel;
+  }
+
+  async deletePanel(id: string): Promise<boolean> {
+    return this.panels.delete(id);
   }
 
   async updatePanelHealthScore(id: string, healthScore: number): Promise<Panel | undefined> {
