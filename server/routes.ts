@@ -174,6 +174,38 @@ export function registerRoutes(app: Express) {
     }
   });
 
+  // Bulk-add panels by tier
+  app.post("/api/panels/bulk-add", async (req: Request, res: Response) => {
+    try {
+      const { count } = req.body;
+      if (!count || typeof count !== "number" || count < 1 || count > 500) {
+        return res.status(400).json({ error: "count must be a number between 1 and 500" });
+      }
+
+      const existing = await storage.getAllPanels();
+      const nextNumber = existing.length > 0
+        ? Math.max(...existing.map((p) => p.panelNumber)) + 1
+        : 1;
+
+      const created: any[] = [];
+      for (let i = 0; i < count; i++) {
+        const panelNumber = nextNumber + i;
+        const row = Math.ceil(panelNumber / 20);
+        const col = ((panelNumber - 1) % 20) + 1;
+        const panel = await storage.createPanel({
+          panelNumber,
+          location: `Row ${String(row).padStart(2, "0")}, Col ${String(col).padStart(2, "0")}`,
+        });
+        created.push(panel);
+      }
+
+      res.json({ success: true, added: created.length, panels: created });
+    } catch (error) {
+      console.error("Error bulk-adding panels:", error);
+      res.status(500).json({ error: "Failed to add panels" });
+    }
+  });
+
   // Get individual panel details
   app.get("/api/panels/:id", async (req: Request, res: Response) => {
     try {

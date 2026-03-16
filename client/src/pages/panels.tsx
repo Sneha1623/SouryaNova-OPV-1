@@ -1,19 +1,24 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { Search, Grid3x3, List, ChevronDown, AlertCircle } from "lucide-react";
+import {
+  Search, Grid3x3, List, ChevronDown, AlertCircle,
+  Plus, Home, Building2, Briefcase, Factory, CheckCircle2,
+} from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
+} from "@/components/ui/dialog";
+import { Slider } from "@/components/ui/slider";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
 type Panel = {
   id: string;
@@ -40,16 +45,98 @@ type PanelSummary = {
   averageEfficiency: number;
 };
 
+const TIERS = [
+  {
+    id: "household",
+    label: "Household",
+    description: "Rooftop residential installation",
+    icon: Home,
+    min: 1,
+    max: 5,
+    color: "text-blue-600 dark:text-blue-400",
+    bg: "bg-blue-50 dark:bg-blue-950/30 border-blue-200 dark:border-blue-800",
+    selectedBg: "bg-blue-100 dark:bg-blue-900/50 border-blue-500",
+  },
+  {
+    id: "medium",
+    label: "Medium Scale",
+    description: "Small commercial or community solar",
+    icon: Building2,
+    min: 6,
+    max: 50,
+    color: "text-green-600 dark:text-green-400",
+    bg: "bg-green-50 dark:bg-green-950/30 border-green-200 dark:border-green-800",
+    selectedBg: "bg-green-100 dark:bg-green-900/50 border-green-500",
+  },
+  {
+    id: "business",
+    label: "Business",
+    description: "Industrial or large commercial",
+    icon: Briefcase,
+    min: 51,
+    max: 100,
+    color: "text-orange-600 dark:text-orange-400",
+    bg: "bg-orange-50 dark:bg-orange-950/30 border-orange-200 dark:border-orange-800",
+    selectedBg: "bg-orange-100 dark:bg-orange-900/50 border-orange-500",
+  },
+  {
+    id: "enterprise",
+    label: "Enterprise",
+    description: "Utility-scale solar farm",
+    icon: Factory,
+    min: 101,
+    max: 500,
+    color: "text-purple-600 dark:text-purple-400",
+    bg: "bg-purple-50 dark:bg-purple-950/30 border-purple-200 dark:border-purple-800",
+    selectedBg: "bg-purple-100 dark:bg-purple-900/50 border-purple-500",
+  },
+];
+
 export default function PanelsPage() {
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<string>('number');
+  const [addDialogOpen, setAddDialogOpen] = useState(false);
+  const [selectedTier, setSelectedTier] = useState<typeof TIERS[0] | null>(null);
+  const [panelCount, setPanelCount] = useState(1);
+  const [addSuccess, setAddSuccess] = useState<number | null>(null);
+  const { toast } = useToast();
 
   const { data, isLoading, error } = useQuery<{ panels: Panel[]; summary: PanelSummary }>({
     queryKey: ['/api/panels'],
-    refetchInterval: 1000, // Refetch every 1 second for real-time panel grid updates
+    refetchInterval: 1000,
   });
+
+  const addMutation = useMutation({
+    mutationFn: (count: number) => apiRequest("POST", "/api/panels/bulk-add", { count }),
+    onSuccess: (result: any) => {
+      setAddSuccess(result.added);
+      queryClient.invalidateQueries({ queryKey: ["/api/panels"] });
+      toast({ title: `${result.added} panel${result.added !== 1 ? "s" : ""} added successfully` });
+    },
+    onError: () => {
+      toast({ title: "Failed to add panels", variant: "destructive" });
+    },
+  });
+
+  const handleTierSelect = (tier: typeof TIERS[0]) => {
+    setSelectedTier(tier);
+    setPanelCount(tier.min);
+    setAddSuccess(null);
+  };
+
+  const handleDialogClose = () => {
+    setAddDialogOpen(false);
+    setSelectedTier(null);
+    setPanelCount(1);
+    setAddSuccess(null);
+  };
+
+  const handleAdd = () => {
+    if (!selectedTier) return;
+    addMutation.mutate(panelCount);
+  };
 
   if (error) {
     return (
@@ -66,30 +153,22 @@ export default function PanelsPage() {
   const panels = data?.panels || [];
   const summary = data?.summary;
 
-  // Filter panels
   let filteredPanels = panels.filter(panel => {
-    const matchesSearch = 
+    const matchesSearch =
       panel.panelNumber.toString().includes(searchQuery) ||
       panel.location.toLowerCase().includes(searchQuery.toLowerCase());
-    
     const matchesStatus = statusFilter === 'all' || panel.status === statusFilter;
-    
     return matchesSearch && matchesStatus;
   });
 
-  // Sort panels
   filteredPanels = [...filteredPanels].sort((a, b) => {
     switch (sortBy) {
-      case 'number':
-        return a.panelNumber - b.panelNumber;
-      case 'health-asc':
-        return a.healthScore - b.healthScore;
-      case 'health-desc':
-        return b.healthScore - a.healthScore;
+      case 'number': return a.panelNumber - b.panelNumber;
+      case 'health-asc': return a.healthScore - b.healthScore;
+      case 'health-desc': return b.healthScore - a.healthScore;
       case 'efficiency':
         return (b.currentReading?.efficiencyPercent || 0) - (a.currentReading?.efficiencyPercent || 0);
-      default:
-        return 0;
+      default: return 0;
     }
   });
 
@@ -129,8 +208,18 @@ export default function PanelsPage() {
               Monitor all {panels.length} panels across the farm
             </p>
           </div>
-          
+
           <div className="flex items-center gap-2">
+            <Button
+              variant="default"
+              size="sm"
+              onClick={() => { setAddDialogOpen(true); setAddSuccess(null); }}
+              className="gap-1.5"
+              data-testid="button-add-panels"
+            >
+              <Plus className="h-4 w-4" />
+              Add Panels
+            </Button>
             <Button
               variant={viewMode === 'grid' ? 'default' : 'outline'}
               size="icon"
@@ -214,7 +303,7 @@ export default function PanelsPage() {
               data-testid="input-search-panels"
             />
           </div>
-          
+
           <Select value={statusFilter} onValueChange={setStatusFilter}>
             <SelectTrigger className="w-full sm:w-[180px]" data-testid="select-filter-status">
               <SelectValue placeholder="Filter by status" />
@@ -242,6 +331,7 @@ export default function PanelsPage() {
         </div>
       </div>
 
+      {/* Panel Grid / List */}
       <div className="flex-1 overflow-auto">
         {isLoading ? (
           <div className="flex items-center justify-center h-full">
@@ -260,7 +350,7 @@ export default function PanelsPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4 pb-4">
             {filteredPanels.map((panel) => (
               <Link key={panel.id} href={`/panels/${panel.id}`}>
-                <Card 
+                <Card
                   className="hover-elevate active-elevate-2 cursor-pointer h-full"
                   data-testid={`card-panel-${panel.panelNumber}`}
                 >
@@ -297,7 +387,7 @@ export default function PanelsPage() {
                         {getHealthLabel(panel.healthScore)}
                       </p>
                     </div>
-                    
+
                     {panel.currentReading && (
                       <div className="grid grid-cols-2 gap-2 pt-2 border-t">
                         <div>
@@ -341,7 +431,7 @@ export default function PanelsPage() {
           <div className="space-y-2 pb-4">
             {filteredPanels.map((panel) => (
               <Link key={panel.id} href={`/panels/${panel.id}`}>
-                <Card 
+                <Card
                   className="hover-elevate active-elevate-2 cursor-pointer"
                   data-testid={`row-panel-${panel.panelNumber}`}
                 >
@@ -350,18 +440,15 @@ export default function PanelsPage() {
                       <div className="flex-shrink-0 w-20">
                         <p className="text-lg font-bold font-mono">#{panel.panelNumber}</p>
                       </div>
-                      
                       <div className="flex-1 min-w-0">
                         <p className="text-sm text-muted-foreground truncate">{panel.location}</p>
                       </div>
-
                       <Badge
                         variant="outline"
                         className={cn("capitalize flex-shrink-0", getStatusColor(panel.status))}
                       >
                         {panel.status}
                       </Badge>
-
                       <div className="flex items-center gap-2 flex-shrink-0 w-32">
                         <div className="flex-1 bg-muted rounded-full h-2">
                           <div
@@ -373,7 +460,6 @@ export default function PanelsPage() {
                           {panel.healthScore.toFixed(0)}%
                         </span>
                       </div>
-
                       {panel.currentReading && (
                         <div className="hidden lg:flex items-center gap-6 flex-shrink-0">
                           <div className="text-right">
@@ -390,7 +476,6 @@ export default function PanelsPage() {
                           </div>
                         </div>
                       )}
-
                       <ChevronDown className="h-5 w-5 text-muted-foreground flex-shrink-0 -rotate-90" />
                     </div>
                   </CardContent>
@@ -400,6 +485,110 @@ export default function PanelsPage() {
           </div>
         )}
       </div>
+
+      {/* ── Add Panels Dialog ── */}
+      <Dialog open={addDialogOpen} onOpenChange={handleDialogClose}>
+        <DialogContent className="max-w-lg" data-testid="dialog-add-panels">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Plus className="h-5 w-5" />
+              Add Solar Panels
+            </DialogTitle>
+          </DialogHeader>
+
+          {addSuccess !== null ? (
+            <div className="py-6 text-center space-y-3">
+              <CheckCircle2 className="h-12 w-12 text-success mx-auto" />
+              <p className="text-lg font-semibold">
+                {addSuccess} panel{addSuccess !== 1 ? "s" : ""} added!
+              </p>
+              <p className="text-sm text-muted-foreground">
+                New panels are now active and being monitored.
+              </p>
+              <Button onClick={handleDialogClose} className="mt-2">Done</Button>
+            </div>
+          ) : (
+            <>
+              <div className="space-y-3 py-2">
+                <p className="text-sm text-muted-foreground">Select an installation scale:</p>
+
+                <div className="grid grid-cols-2 gap-3">
+                  {TIERS.map((tier) => {
+                    const Icon = tier.icon;
+                    const isSelected = selectedTier?.id === tier.id;
+                    return (
+                      <button
+                        key={tier.id}
+                        data-testid={`tier-${tier.id}`}
+                        onClick={() => handleTierSelect(tier)}
+                        className={cn(
+                          "rounded-md border p-4 text-left transition-colors w-full",
+                          isSelected ? tier.selectedBg : tier.bg,
+                          "hover-elevate"
+                        )}
+                      >
+                        <div className={cn("flex items-center gap-2 mb-1.5", tier.color)}>
+                          <Icon className="h-4 w-4 shrink-0" />
+                          <span className="font-semibold text-sm">{tier.label}</span>
+                        </div>
+                        <p className="text-xs text-muted-foreground leading-snug">
+                          {tier.description}
+                        </p>
+                        <p className={cn("text-xs font-medium mt-1.5", tier.color)}>
+                          {tier.min === tier.max ? `${tier.min}` : `${tier.min}–${tier.max}`} panels
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {selectedTier && (
+                  <div className="mt-4 space-y-3 rounded-md border bg-muted/30 p-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-medium">Number of panels</span>
+                      <span
+                        className="text-2xl font-bold font-mono tabular-nums"
+                        data-testid="text-panel-count"
+                      >
+                        {panelCount}
+                      </span>
+                    </div>
+                    <Slider
+                      min={selectedTier.min}
+                      max={selectedTier.max}
+                      step={1}
+                      value={[panelCount]}
+                      onValueChange={([v]) => setPanelCount(v)}
+                      data-testid="slider-panel-count"
+                    />
+                    <div className="flex justify-between text-xs text-muted-foreground">
+                      <span>{selectedTier.min}</span>
+                      <span>{selectedTier.max}</span>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Adding {panelCount} panel{panelCount !== 1 ? "s" : ""} to your farm
+                      (new total: {panels.length + panelCount})
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              <DialogFooter className="gap-2">
+                <Button variant="outline" onClick={handleDialogClose}>
+                  Cancel
+                </Button>
+                <Button
+                  onClick={handleAdd}
+                  disabled={!selectedTier || addMutation.isPending}
+                  data-testid="button-confirm-add-panels"
+                >
+                  {addMutation.isPending ? "Adding..." : `Add ${selectedTier ? panelCount : ""} Panels`}
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
