@@ -598,6 +598,10 @@ class StorageDelegator implements IStorage {
     return this.activeStorage.createPanel(panel);
   }
 
+  async deletePanel(id: string) {
+    return this.activeStorage.deletePanel(id);
+  }
+
   async updatePanelHealthScore(id: string, healthScore: number) {
     return this.activeStorage.updatePanelHealthScore(id, healthScore);
   }
