@@ -1,13 +1,21 @@
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { useRoute, Link } from "wouter";
-import { ArrowLeft, Activity, Zap, Thermometer, Wind, AlertCircle, TrendingUp, Droplets } from "lucide-react";
+import { ArrowLeft, Activity, Zap, Thermometer, Wind, AlertCircle, TrendingUp, Droplets, Pencil } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Progress } from "@/components/ui/progress";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
+} from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 import {
   LineChart,
   Line,
@@ -23,6 +31,9 @@ import {
 export default function PanelDetailPage() {
   const [, params] = useRoute("/panels/:id");
   const panelId = params?.id;
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [renameValue, setRenameValue] = useState('');
+  const { toast } = useToast();
 
   const { data: panelData, isLoading, error } = useQuery<any>({
     queryKey: [`/api/panels/${panelId}`],
@@ -79,6 +90,30 @@ export default function PanelDetailPage() {
   const recentReadings = panelData.recentReadings || [];
   const recommendations = recommendationsData?.recommendations || [];
 
+  const renameMutation = useMutation({
+    mutationFn: (name: string) =>
+      apiRequest("PATCH", `/api/panels/${panelId}/name`, { name }),
+    onSuccess: (_, name) => {
+      queryClient.invalidateQueries({ queryKey: [`/api/panels/${panelId}`] });
+      queryClient.invalidateQueries({ queryKey: ["/api/panels"] });
+      toast({ title: `Panel renamed to "${name || `Panel ${panel?.panelNumber}`}"` });
+      setRenameOpen(false);
+      setRenameValue('');
+    },
+    onError: () => {
+      toast({ title: "Failed to rename panel", variant: "destructive" });
+    },
+  });
+
+  const handleRenameOpen = () => {
+    setRenameValue(panel?.name || '');
+    setRenameOpen(true);
+  };
+
+  const handleRenameConfirm = () => {
+    renameMutation.mutate(renameValue);
+  };
+
   const getHealthColor = (score: number) => {
     if (score >= 80) return 'text-success';
     if (score >= 60) return 'text-chart-3';
@@ -112,10 +147,22 @@ export default function PanelDetailPage() {
             <ArrowLeft className="h-4 w-4" />
           </Button>
         </Link>
-        <div className="flex-1">
-          <h1 className="text-3xl font-bold tracking-tight" data-testid="heading-panel-detail">
-            {panel.name || `Panel ${panel.panelNumber}`}
-          </h1>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            <h1 className="text-3xl font-bold tracking-tight truncate" data-testid="heading-panel-detail">
+              {panel.name || `Panel ${panel.panelNumber}`}
+            </h1>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={handleRenameOpen}
+              className="flex-shrink-0 text-muted-foreground"
+              data-testid="button-rename-panel-detail"
+              aria-label="Rename panel"
+            >
+              <Pencil className="h-4 w-4" />
+            </Button>
+          </div>
           <p className="text-muted-foreground mt-1 font-mono text-sm">
             #{panel.panelNumber} · {panel.location}
           </p>
@@ -561,6 +608,48 @@ export default function PanelDetailPage() {
           )}
         </TabsContent>
       </Tabs>
+
+      {/* ── Rename Panel Dialog ── */}
+      <Dialog open={renameOpen} onOpenChange={(open) => { if (!open) { setRenameOpen(false); setRenameValue(''); } }}>
+        <DialogContent data-testid="dialog-rename-panel-detail">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Pencil className="h-4 w-4" />
+              Rename Panel #{panel.panelNumber}
+            </DialogTitle>
+            <DialogDescription>
+              Enter a custom name. Leave blank to reset to the default &ldquo;Panel {panel.panelNumber}&rdquo;.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 py-2">
+            <Label htmlFor="detail-rename-input">Panel name</Label>
+            <Input
+              id="detail-rename-input"
+              value={renameValue}
+              onChange={(e) => setRenameValue(e.target.value)}
+              placeholder={`Panel ${panel.panelNumber}`}
+              data-testid="input-rename-panel-detail"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') handleRenameConfirm();
+                if (e.key === 'Escape') { setRenameOpen(false); setRenameValue(''); }
+              }}
+              autoFocus
+            />
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => { setRenameOpen(false); setRenameValue(''); }}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleRenameConfirm}
+              disabled={renameMutation.isPending}
+              data-testid="button-confirm-rename-detail"
+            >
+              {renameMutation.isPending ? "Saving..." : "Save Name"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
