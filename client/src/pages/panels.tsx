@@ -132,14 +132,14 @@ export default function PanelsPage() {
   });
 
   const removeMutation = useMutation({
-    mutationFn: (id: string) => apiRequest("DELETE", `/api/panels/${id}`),
-    onSuccess: () => {
+    mutationFn: (panel: Panel) => apiRequest("DELETE", `/api/panels/${panel.id}`),
+    onSuccess: (_, panel) => {
       queryClient.invalidateQueries({ queryKey: ["/api/panels"] });
-      toast({ title: `Panel ${removePanelTarget?.panelNumber} removed` });
+      toast({ title: `Panel ${panel.panelNumber} removed` });
       setRemovePanelTarget(null);
     },
-    onError: () => {
-      toast({ title: "Failed to remove panel", variant: "destructive" });
+    onError: (_, panel) => {
+      toast({ title: `Failed to remove Panel ${panel.panelNumber}`, variant: "destructive" });
       setRemovePanelTarget(null);
     },
   });
@@ -658,7 +658,7 @@ export default function PanelsPage() {
             <AlertDialogCancel data-testid="button-cancel-remove">Cancel</AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground"
-              onClick={() => removePanelTarget && removeMutation.mutate(removePanelTarget.id)}
+              onClick={() => removePanelTarget && removeMutation.mutate(removePanelTarget)}
               disabled={removeMutation.isPending}
               data-testid="button-confirm-remove"
             >
