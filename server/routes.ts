@@ -6,6 +6,7 @@ import { AIEngine } from "./ai-engine";
 import { storage } from "./storage";
 import { pdfGenerator } from "./pdf-generator";
 import type { SensorReading, Recommendation, Alert } from "../shared/schema";
+import { GoogleGenerativeAI } from "@google/generative-ai";
 
 const aiEngine = new AIEngine();
 
@@ -1303,103 +1304,66 @@ export function registerRoutes(app: Express) {
         tiltAngle = 32,
         aqiPm25 = null,
         aqiCity = null,
-        context = "recommendations",
       } = req.body;
 
-      const hfApiKey = process.env.HF_API_KEY;
+      const googleApiKey = process.env.GOOGLE_AI_API_KEY;
 
-      if (!hfApiKey) {
+      if (!googleApiKey) {
         return res.status(200).json({
           success: false,
           advice: null,
-          error: "HF_API_KEY not set",
+          error: "GOOGLE_AI_API_KEY not set",
           needsKey: true,
         });
       }
 
-      const aqiContext = aqiPm25
-        ? `Air Quality: PM2.5 is ${aqiPm25} µg/m³ in ${aqiCity || "selected location"}. `
-        : "";
+      const genAI = new GoogleGenerativeAI(googleApiKey);
+      const model = genAI.getGenerativeModel({
+        model: "gemini-1.5-flash",
+        generationConfig: {
+          responseMimeType: "application/json",
+          maxOutputTokens: 400,
+          temperature: 0.3,
+        },
+      });
 
-      const prompt = `<s>[INST] You are a solar panel optimization expert AI. Analyze the following solar panel data and provide specific, actionable recommendations.
-
-Solar Panel Data:
-- Dust Level: ${dustLevel}/10
-- Temperature: ${temperature}°C
-- Efficiency: ${efficiency}%
-- Energy Output: ${energyOutput} W
-- Sunlight Intensity: ${sunlightIntensity} W/m²
-- Tilt Angle: ${tiltAngle}°
-${aqiContext}
-${aqiPm25 ? `AQI Impact Analysis: If PM2.5 (${aqiPm25} µg/m³) remains at this level for 7 days, predict the maintenance impact on solar panels. PM2.5 particles settle on panels and reduce light absorption.` : ""}
-
-Provide:
-1. Top 3 specific maintenance recommendations
-2. Predicted efficiency impact if no action is taken
-3. Priority actions (High/Medium/Low)
-${aqiPm25 ? "4. AQI-specific maintenance advice and 7-day dust accumulation prediction" : ""}
-
-Keep response concise and practical. [/INST]</s>`;
-
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 25000);
-
-      try {
-        const hfResponse = await fetch(
-          "https://api-inference.huggingface.co/models/mistralai/Mistral-7B-Instruct-v0.1",
-          {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${hfApiKey}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              inputs: prompt,
-              parameters: {
-                max_new_tokens: 600,
-                temperature: 0.7,
-                top_p: 0.9,
-                do_sample: true,
-                return_full_text: false,
-              },
-            }),
-            signal: controller.signal,
-          }
-        );
-
-        clearTimeout(timeoutId);
-
-        if (!hfResponse.ok) {
-          const errText = await hfResponse.text();
-          throw new Error(`HuggingFace API error ${hfResponse.status}: ${errText}`);
-        }
-
-        const hfResult = await hfResponse.json();
-        let advice = "";
-
-        if (Array.isArray(hfResult) && hfResult[0]?.generated_text) {
-          advice = hfResult[0].generated_text;
-        } else if (hfResult.generated_text) {
-          advice = hfResult.generated_text;
-        } else if (hfResult.error) {
-          throw new Error(`HuggingFace model error: ${hfResult.error}`);
-        }
-
-        advice = advice.trim();
-
-        return res.json({
-          success: true,
-          advice,
-          source: "HuggingFace-Mistral-7B",
-          timestamp: new Date().toISOString(),
-        });
-      } catch (fetchErr) {
-        clearTimeout(timeoutId);
-        throw fetchErr;
+      const inputData: Record<string, number | string | null> = {
+        dust: dustLevel,
+        temp_c: temperature,
+        eff_pct: efficiency,
+        energy_w: energyOutput,
+        sun_wm2: sunlightIntensity,
+        tilt_deg: tiltAngle,
+      };
+      if (aqiPm25 !== null) {
+        inputData.aqi_pm25 = aqiPm25;
+        inputData.aqi_city = aqiCity;
       }
+
+      const prompt = `You are a solar panel optimization AI. Input is JSON sensor data. Output ONLY a JSON object matching this exact schema — no extra text:
+{"actions":[{"p":"HIGH|MED|LOW","a":"<action under 10 words>","impact":"<impact under 8 words>"},{"p":"...","a":"...","impact":"..."},{"p":"...","a":"...","impact":"..."}],"eff_loss_pct":<number>,"days_to_clean":<integer>${aqiPm25 !== null ? ',"aqi_summary":"<AQI impact under 12 words>"' : ''},"summary":"<overall assessment under 15 words>"}
+
+Input: ${JSON.stringify(inputData)}`;
+
+      const result = await model.generateContent(prompt);
+      const raw = result.response.text().trim();
+
+      let parsed: any;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        throw new Error("Gemini returned non-JSON: " + raw.substring(0, 100));
+      }
+
+      return res.json({
+        success: true,
+        advice: parsed,
+        source: "Gemini-1.5-Flash",
+        timestamp: new Date().toISOString(),
+      });
     } catch (error) {
       const errMsg = error instanceof Error ? error.message : String(error);
-      console.error("HuggingFace AI error:", errMsg);
+      console.error("Gemini AI error:", errMsg);
       return res.status(200).json({
         success: false,
         advice: null,

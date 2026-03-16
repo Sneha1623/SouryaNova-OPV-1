@@ -29,9 +29,23 @@ import {
 } from "lucide-react";
 import { useCityContext } from "@/contexts/city-context";
 
+interface GeminiAction {
+  p: "HIGH" | "MED" | "LOW";
+  a: string;
+  impact: string;
+}
+
+interface GeminiAdvice {
+  actions: GeminiAction[];
+  eff_loss_pct: number;
+  days_to_clean: number;
+  aqi_summary?: string;
+  summary: string;
+}
+
 interface HFAdvice {
   success: boolean;
-  advice: string | null;
+  advice: GeminiAdvice | null;
   source: string;
   timestamp?: string;
   error?: string;
@@ -102,15 +116,15 @@ export default function Recommendations() {
       });
       setHfResponse(result);
       if (result.success) {
-        toast({ title: "AI Analysis Ready", description: "HuggingFace Mistral AI has analyzed your system" });
+        toast({ title: "AI Analysis Ready", description: "Gemini AI has analyzed your solar data" });
       } else if (result.needsKey) {
         toast({
-          title: "HF API Key Required",
-          description: "Add HF_API_KEY to your environment secrets to enable AI analysis",
+          title: "Google AI API Key Required",
+          description: "Add GOOGLE_AI_API_KEY to your environment secrets",
           variant: "destructive",
         });
       } else {
-        toast({ title: "AI Unavailable", description: result.error || "Could not reach HuggingFace", variant: "destructive" });
+        toast({ title: "AI Unavailable", description: result.error || "Could not reach Google AI", variant: "destructive" });
       }
     } catch {
       toast({ title: "Error", description: "Failed to get AI analysis", variant: "destructive" });
@@ -363,21 +377,59 @@ export default function Recommendations() {
                 </div>
 
                 {hfResponse.success && hfResponse.advice ? (
-                  <div className="rounded-md bg-muted/40 border p-4">
-                    <p className="text-sm leading-relaxed whitespace-pre-wrap" data-testid="text-ai-advice">
-                      {hfResponse.advice}
-                    </p>
+                  <div className="space-y-3" data-testid="text-ai-advice">
+                    <p className="text-sm text-muted-foreground italic">{hfResponse.advice.summary}</p>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="rounded-md bg-muted/40 border p-3 text-center">
+                        <p className="text-xs text-muted-foreground mb-1">Efficiency Loss (no action)</p>
+                        <p className="text-lg font-bold text-destructive">{hfResponse.advice.eff_loss_pct}%</p>
+                      </div>
+                      <div className="rounded-md bg-muted/40 border p-3 text-center">
+                        <p className="text-xs text-muted-foreground mb-1">Days to Next Clean</p>
+                        <p className="text-lg font-bold text-warning">{hfResponse.advice.days_to_clean}d</p>
+                      </div>
+                    </div>
+
+                    {hfResponse.advice.aqi_summary && (
+                      <div className="rounded-md border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/20 px-3 py-2 flex items-center gap-2">
+                        <Wind className="h-3.5 w-3.5 text-blue-500 shrink-0" />
+                        <p className="text-xs text-blue-700 dark:text-blue-300">{hfResponse.advice.aqi_summary}</p>
+                      </div>
+                    )}
+
+                    <div className="space-y-2">
+                      {hfResponse.advice.actions.map((action, i) => {
+                        const priorityStyles: Record<string, string> = {
+                          HIGH: "border-destructive/40 bg-destructive/5 text-destructive",
+                          MED: "border-warning/40 bg-warning/5 text-warning",
+                          LOW: "border-border bg-muted/30 text-muted-foreground",
+                        };
+                        const badgeStyle = priorityStyles[action.p] || priorityStyles.LOW;
+                        return (
+                          <div key={i} className="flex items-start gap-3 rounded-md border p-3">
+                            <span className={`text-xs font-bold px-1.5 py-0.5 rounded border shrink-0 ${badgeStyle}`}>
+                              {action.p}
+                            </span>
+                            <div className="flex-1 min-w-0">
+                              <p className="text-sm font-medium">{action.a}</p>
+                              <p className="text-xs text-muted-foreground">{action.impact}</p>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 ) : hfResponse.needsKey ? (
                   <div className="rounded-md bg-yellow-50 dark:bg-yellow-950/20 border border-yellow-200 dark:border-yellow-900 p-4 space-y-2">
-                    <p className="text-sm font-medium text-yellow-800 dark:text-yellow-200">HuggingFace API Key Required</p>
+                    <p className="text-sm font-medium text-yellow-800 dark:text-yellow-200">Google AI API Key Required</p>
                     <p className="text-sm text-yellow-700 dark:text-yellow-300">
-                      To use AI recommendations, add your HuggingFace API key:
+                      To use AI recommendations, add your Google AI API key:
                     </p>
                     <ol className="text-sm text-yellow-700 dark:text-yellow-300 list-decimal pl-5 space-y-1">
-                      <li>Visit <strong>huggingface.co/settings/tokens</strong> and create a free account</li>
-                      <li>Generate an API token (free tier works)</li>
-                      <li>Add <code className="bg-yellow-100 dark:bg-yellow-900 px-1 rounded">HF_API_KEY</code> to your environment secrets</li>
+                      <li>Go to <strong>aistudio.google.com</strong> and sign in</li>
+                      <li>Click <strong>Get API key</strong> → Create API key</li>
+                      <li>Add <code className="bg-yellow-100 dark:bg-yellow-900 px-1 rounded">GOOGLE_AI_API_KEY</code> to your Secrets</li>
                       <li>Restart the app and try again</li>
                     </ol>
                   </div>
