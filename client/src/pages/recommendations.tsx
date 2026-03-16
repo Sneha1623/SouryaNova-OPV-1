@@ -116,7 +116,13 @@ export default function Recommendations() {
       });
       setHfResponse(result);
       if (result.success) {
-        toast({ title: "AI Analysis Ready", description: "Gemini AI has analyzed your solar data" });
+        const isRuleBased = result.source === "Rule-based Analysis";
+        toast({
+          title: isRuleBased ? "Smart Analysis Ready" : "AI Analysis Ready",
+          description: isRuleBased
+            ? "Recommendations generated from sensor data"
+            : "Gemini AI has analyzed your solar data",
+        });
       } else if (result.needsKey) {
         toast({
           title: "Google AI API Key Required",
@@ -367,7 +373,11 @@ export default function Recommendations() {
                     <AlertCircle className="h-4 w-4 text-red-500 shrink-0" />
                   )}
                   <span className="text-sm font-medium">
-                    {hfResponse.success ? "AI Recommendations Ready" : "AI Unavailable"}
+                    {hfResponse.success
+                      ? hfResponse.source === "Rule-based Analysis"
+                        ? "Smart Analysis Ready"
+                        : "AI Recommendations Ready"
+                      : "Analysis Unavailable"}
                   </span>
                   {hfResponse.source && (
                     <Badge variant="secondary" className="text-xs ml-auto">

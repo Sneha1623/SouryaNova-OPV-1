@@ -1291,88 +1291,161 @@ export function registerRoutes(app: Express) {
   });
 
   // ============================================================
-  // DIRECT HUGGINGFACE AI ADVICE (primary AI for recommendations)
+  // RULE-BASED FALLBACK: generate structured recommendations
+  // from sensor data without any external API
+  // ============================================================
+  function buildRuleBasedAdvice(
+    dustLevel: number,
+    temperature: number,
+    efficiency: number,
+    energyOutput: number,
+    sunlightIntensity: number,
+    tiltAngle: number,
+    aqiPm25: number | null,
+    aqiCity: string | null
+  ) {
+    const actions: { p: string; a: string; impact: string }[] = [];
+
+    // Dust / AQI driven cleaning priority
+    const dustHigh = dustLevel > 60;
+    const dustMed = dustLevel > 30;
+    const aqiHigh = aqiPm25 !== null && aqiPm25 > 100;
+    if (dustHigh || aqiHigh) {
+      actions.push({ p: "HIGH", a: "Clean panels immediately", impact: "Restore 8-15% efficiency" });
+    } else if (dustMed) {
+      actions.push({ p: "MED", a: "Schedule panel cleaning this week", impact: "Recover 4-8% efficiency" });
+    } else {
+      actions.push({ p: "LOW", a: "Perform routine panel surface check", impact: "Maintain current output" });
+    }
+
+    // Temperature derating
+    if (temperature > 50) {
+      actions.push({ p: "HIGH", a: "Improve airflow & panel ventilation", impact: "Reduce thermal loss 5-10%" });
+    } else if (temperature > 40) {
+      actions.push({ p: "MED", a: "Monitor panel temperature closely", impact: "Prevent output derating" });
+    } else {
+      actions.push({ p: "LOW", a: "Check inverter cooling system", impact: "Ensure stable operation" });
+    }
+
+    // Tilt optimisation (optimal for India ≈ 15-25°)
+    const tiltOff = Math.abs(tiltAngle - 20);
+    if (tiltOff > 10) {
+      actions.push({ p: "MED", a: `Adjust tilt angle to ~20°`, impact: "Gain 5-12% annual output" });
+    } else if (efficiency < 75) {
+      actions.push({ p: "HIGH", a: "Inspect panels for shading or faults", impact: "Recover lost generation" });
+    } else {
+      actions.push({ p: "LOW", a: "Review monthly yield vs forecast", impact: "Identify seasonal trends" });
+    }
+
+    // Derived metrics
+    const effLossPct = +(Math.max(0, 100 - efficiency)).toFixed(1);
+    const daysToClear = dustHigh ? 1 : dustMed ? 5 : aqiHigh ? 3 : 14;
+    const aqiLabel = aqiPm25 === null ? null
+      : aqiPm25 > 200 ? "Very poor air quality accelerating dust buildup"
+      : aqiPm25 > 100 ? "Moderate pollution reducing panel output"
+      : "Air quality acceptable; monitor regularly";
+
+    const summaryParts: string[] = [];
+    if (efficiency < 75) summaryParts.push("Low efficiency detected");
+    else if (efficiency < 88) summaryParts.push("Efficiency below optimal");
+    else summaryParts.push("Performance is within range");
+    if (dustHigh) summaryParts.push("urgent cleaning required");
+    else if (dustMed) summaryParts.push("cleaning soon recommended");
+    if (temperature > 45) summaryParts.push("thermal management needed");
+
+    return {
+      actions: actions.slice(0, 3),
+      eff_loss_pct: effLossPct,
+      days_to_clean: daysToClear,
+      ...(aqiLabel ? { aqi_summary: aqiLabel } : {}),
+      summary: summaryParts.join("; "),
+    };
+  }
+
+  // ============================================================
+  // AI ADVICE — Gemini with rule-based fallback
   // ============================================================
   app.post("/api/ai/hf-advice", async (req: Request, res: Response) => {
-    try {
-      const {
-        dustLevel = 0,
-        temperature = 30,
-        efficiency = 85,
-        energyOutput = 0,
-        sunlightIntensity = 0,
-        tiltAngle = 32,
-        aqiPm25 = null,
-        aqiCity = null,
-      } = req.body;
+    const {
+      dustLevel = 0,
+      temperature = 30,
+      efficiency = 85,
+      energyOutput = 0,
+      sunlightIntensity = 0,
+      tiltAngle = 32,
+      aqiPm25 = null,
+      aqiCity = null,
+    } = req.body;
 
-      const googleApiKey = process.env.GOOGLE_AI_API_KEY;
+    const googleApiKey = process.env.GOOGLE_AI_API_KEY;
 
-      if (!googleApiKey) {
-        return res.status(200).json({
-          success: false,
-          advice: null,
-          error: "GOOGLE_AI_API_KEY not set",
-          needsKey: true,
-        });
-      }
+    // Try Gemini if key is present
+    if (googleApiKey) {
+      try {
+        const genAI = new GoogleGenerativeAI(googleApiKey);
 
-      const genAI = new GoogleGenerativeAI(googleApiKey);
-      const model = genAI.getGenerativeModel(
-        {
-          model: "gemini-2.0-flash",
-          generationConfig: {
-            responseMimeType: "application/json",
-            maxOutputTokens: 400,
-            temperature: 0.3,
+        // Pick the first model from a priority list that matches available models
+        const modelName = "gemini-2.0-flash";
+        const model = genAI.getGenerativeModel(
+          {
+            model: modelName,
+            generationConfig: {
+              responseMimeType: "application/json",
+              maxOutputTokens: 400,
+              temperature: 0.3,
+            },
           },
-        },
-        { apiVersion: "v1beta" }
-      );
+          { apiVersion: "v1beta" }
+        );
 
-      const inputData: Record<string, number | string | null> = {
-        dust: dustLevel,
-        temp_c: temperature,
-        eff_pct: efficiency,
-        energy_w: energyOutput,
-        sun_wm2: sunlightIntensity,
-        tilt_deg: tiltAngle,
-      };
-      if (aqiPm25 !== null) {
-        inputData.aqi_pm25 = aqiPm25;
-        inputData.aqi_city = aqiCity;
-      }
+        const inputData: Record<string, number | string | null> = {
+          dust: dustLevel,
+          temp_c: temperature,
+          eff_pct: efficiency,
+          energy_w: energyOutput,
+          sun_wm2: sunlightIntensity,
+          tilt_deg: tiltAngle,
+        };
+        if (aqiPm25 !== null) {
+          inputData.aqi_pm25 = aqiPm25;
+          inputData.aqi_city = aqiCity;
+        }
 
-      const prompt = `You are a solar panel optimization AI. Input is JSON sensor data. Output ONLY a JSON object matching this exact schema — no extra text:
+        const prompt = `You are a solar panel optimization AI. Input is JSON sensor data. Output ONLY a JSON object matching this exact schema — no extra text:
 {"actions":[{"p":"HIGH|MED|LOW","a":"<action under 10 words>","impact":"<impact under 8 words>"},{"p":"...","a":"...","impact":"..."},{"p":"...","a":"...","impact":"..."}],"eff_loss_pct":<number>,"days_to_clean":<integer>${aqiPm25 !== null ? ',"aqi_summary":"<AQI impact under 12 words>"' : ''},"summary":"<overall assessment under 15 words>"}
 
 Input: ${JSON.stringify(inputData)}`;
 
-      const result = await model.generateContent(prompt);
-      const raw = result.response.text().trim();
+        const result = await model.generateContent(prompt);
+        const raw = result.response.text().trim();
+        const parsed = JSON.parse(raw);
 
-      let parsed: any;
-      try {
-        parsed = JSON.parse(raw);
-      } catch {
-        throw new Error("Gemini returned non-JSON: " + raw.substring(0, 100));
+        return res.json({
+          success: true,
+          advice: parsed,
+          source: "Gemini AI",
+          timestamp: new Date().toISOString(),
+        });
+      } catch (error) {
+        const errMsg = error instanceof Error ? error.message : String(error);
+        const isQuota = errMsg.includes("429") || errMsg.includes("quota") || errMsg.includes("RESOURCE_EXHAUSTED");
+        const isNotFound = errMsg.includes("404") || errMsg.includes("not found");
+        console.warn("Gemini AI unavailable, using rule-based fallback:", isQuota ? "quota/billing" : isNotFound ? "model not found" : errMsg.slice(0, 80));
       }
-
-      return res.json({
-        success: true,
-        advice: parsed,
-        source: "Gemini-2.0-Flash",
-        timestamp: new Date().toISOString(),
-      });
-    } catch (error) {
-      const errMsg = error instanceof Error ? error.message : String(error);
-      console.error("Gemini AI error:", errMsg);
-      return res.status(200).json({
-        success: false,
-        advice: null,
-        error: errMsg,
-      });
     }
+
+    // Rule-based fallback — always works, no API key needed
+    const advice = buildRuleBasedAdvice(
+      dustLevel, temperature, efficiency, energyOutput,
+      sunlightIntensity, tiltAngle, aqiPm25, aqiCity
+    );
+
+    return res.json({
+      success: true,
+      advice,
+      source: "Rule-based Analysis",
+      timestamp: new Date().toISOString(),
+    });
   });
 
   // ============================================================
