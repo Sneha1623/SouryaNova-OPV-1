@@ -7,6 +7,7 @@ import { storage } from "./storage";
 import { pdfGenerator } from "./pdf-generator";
 import type { SensorReading, Recommendation, Alert } from "../shared/schema";
 import { GoogleGenerativeAI } from "@google/generative-ai";
+import Groq from "groq-sdk";
 
 const aiEngine = new AIEngine();
 
@@ -1363,7 +1364,7 @@ export function registerRoutes(app: Express) {
   }
 
   // ============================================================
-  // AI ADVICE — Gemini with rule-based fallback
+  // AI ADVICE — Groq → Gemini → Rule-based fallback chain
   // ============================================================
   app.post("/api/ai/hf-advice", async (req: Request, res: Response) => {
     const {
@@ -1377,18 +1378,58 @@ export function registerRoutes(app: Express) {
       aqiCity = null,
     } = req.body;
 
-    const googleApiKey = process.env.GOOGLE_AI_API_KEY;
+    const inputData: Record<string, number | string | null> = {
+      dust: dustLevel,
+      temp_c: temperature,
+      eff_pct: efficiency,
+      energy_w: energyOutput,
+      sun_wm2: sunlightIntensity,
+      tilt_deg: tiltAngle,
+    };
+    if (aqiPm25 !== null) {
+      inputData.aqi_pm25 = aqiPm25;
+      inputData.aqi_city = aqiCity;
+    }
 
-    // Try Gemini if key is present
+    const prompt = `You are a solar panel optimization AI. Input is JSON sensor data. Output ONLY a JSON object matching this exact schema — no extra text:
+{"actions":[{"p":"HIGH|MED|LOW","a":"<action under 10 words>","impact":"<impact under 8 words>"},{"p":"...","a":"...","impact":"..."},{"p":"...","a":"...","impact":"..."}],"eff_loss_pct":<number>,"days_to_clean":<integer>${aqiPm25 !== null ? ',"aqi_summary":"<AQI impact under 12 words>"' : ''},"summary":"<overall assessment under 15 words>"}
+
+Input: ${JSON.stringify(inputData)}`;
+
+    // ── 1. Try Groq (fastest, generous free tier) ──────────────
+    const groqKey = process.env.GROQ_API_KEY;
+    if (groqKey) {
+      try {
+        const groq = new Groq({ apiKey: groqKey });
+        const completion = await groq.chat.completions.create({
+          model: "llama-3.3-70b-versatile",
+          messages: [{ role: "user", content: prompt }],
+          temperature: 0.3,
+          max_tokens: 400,
+          response_format: { type: "json_object" },
+        });
+        const raw = completion.choices[0]?.message?.content?.trim() ?? "";
+        const parsed = JSON.parse(raw);
+        return res.json({
+          success: true,
+          advice: parsed,
+          source: "Groq AI (Llama 3.3)",
+          timestamp: new Date().toISOString(),
+        });
+      } catch (error) {
+        const errMsg = error instanceof Error ? error.message : String(error);
+        console.warn("Groq AI unavailable, trying Gemini:", errMsg.slice(0, 80));
+      }
+    }
+
+    // ── 2. Try Gemini (fallback if Groq unavailable) ───────────
+    const googleApiKey = process.env.GOOGLE_AI_API_KEY;
     if (googleApiKey) {
       try {
         const genAI = new GoogleGenerativeAI(googleApiKey);
-
-        // Pick the first model from a priority list that matches available models
-        const modelName = "gemini-2.0-flash";
         const model = genAI.getGenerativeModel(
           {
-            model: modelName,
+            model: "gemini-2.0-flash",
             generationConfig: {
               responseMimeType: "application/json",
               maxOutputTokens: 400,
@@ -1397,29 +1438,9 @@ export function registerRoutes(app: Express) {
           },
           { apiVersion: "v1beta" }
         );
-
-        const inputData: Record<string, number | string | null> = {
-          dust: dustLevel,
-          temp_c: temperature,
-          eff_pct: efficiency,
-          energy_w: energyOutput,
-          sun_wm2: sunlightIntensity,
-          tilt_deg: tiltAngle,
-        };
-        if (aqiPm25 !== null) {
-          inputData.aqi_pm25 = aqiPm25;
-          inputData.aqi_city = aqiCity;
-        }
-
-        const prompt = `You are a solar panel optimization AI. Input is JSON sensor data. Output ONLY a JSON object matching this exact schema — no extra text:
-{"actions":[{"p":"HIGH|MED|LOW","a":"<action under 10 words>","impact":"<impact under 8 words>"},{"p":"...","a":"...","impact":"..."},{"p":"...","a":"...","impact":"..."}],"eff_loss_pct":<number>,"days_to_clean":<integer>${aqiPm25 !== null ? ',"aqi_summary":"<AQI impact under 12 words>"' : ''},"summary":"<overall assessment under 15 words>"}
-
-Input: ${JSON.stringify(inputData)}`;
-
         const result = await model.generateContent(prompt);
         const raw = result.response.text().trim();
         const parsed = JSON.parse(raw);
-
         return res.json({
           success: true,
           advice: parsed,
@@ -1428,13 +1449,11 @@ Input: ${JSON.stringify(inputData)}`;
         });
       } catch (error) {
         const errMsg = error instanceof Error ? error.message : String(error);
-        const isQuota = errMsg.includes("429") || errMsg.includes("quota") || errMsg.includes("RESOURCE_EXHAUSTED");
-        const isNotFound = errMsg.includes("404") || errMsg.includes("not found");
-        console.warn("Gemini AI unavailable, using rule-based fallback:", isQuota ? "quota/billing" : isNotFound ? "model not found" : errMsg.slice(0, 80));
+        console.warn("Gemini AI unavailable, using rule-based fallback:", errMsg.slice(0, 80));
       }
     }
 
-    // Rule-based fallback — always works, no API key needed
+    // ── 3. Rule-based fallback — always works ──────────────────
     const advice = buildRuleBasedAdvice(
       dustLevel, temperature, efficiency, energyOutput,
       sunlightIntensity, tiltAngle, aqiPm25, aqiCity

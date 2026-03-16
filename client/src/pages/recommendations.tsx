@@ -120,8 +120,8 @@ export default function Recommendations() {
         toast({
           title: isRuleBased ? "Smart Analysis Ready" : "AI Analysis Ready",
           description: isRuleBased
-            ? "Recommendations generated from sensor data"
-            : "Gemini AI has analyzed your solar data",
+            ? "Recommendations generated from live sensor data"
+            : `${result.source} has analyzed your solar data`,
         });
       } else if (result.needsKey) {
         toast({
