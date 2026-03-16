@@ -1318,14 +1318,17 @@ export function registerRoutes(app: Express) {
       }
 
       const genAI = new GoogleGenerativeAI(googleApiKey);
-      const model = genAI.getGenerativeModel({
-        model: "gemini-1.5-flash",
-        generationConfig: {
-          responseMimeType: "application/json",
-          maxOutputTokens: 400,
-          temperature: 0.3,
+      const model = genAI.getGenerativeModel(
+        {
+          model: "gemini-2.0-flash",
+          generationConfig: {
+            responseMimeType: "application/json",
+            maxOutputTokens: 400,
+            temperature: 0.3,
+          },
         },
-      });
+        { apiVersion: "v1beta" }
+      );
 
       const inputData: Record<string, number | string | null> = {
         dust: dustLevel,
@@ -1358,7 +1361,7 @@ Input: ${JSON.stringify(inputData)}`;
       return res.json({
         success: true,
         advice: parsed,
-        source: "Gemini-1.5-Flash",
+        source: "Gemini-2.0-Flash",
         timestamp: new Date().toISOString(),
       });
     } catch (error) {
