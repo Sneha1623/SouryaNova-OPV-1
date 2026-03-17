@@ -103,7 +103,7 @@ export default function Recommendations() {
   const getHFAdvice = async () => {
     setAiLoading(true);
     try {
-      const result = await apiRequest("POST", "/api/ai/hf-advice", {
+      const res = await apiRequest("POST", "/api/ai/hf-advice", {
         dustLevel: currentReading?.dustLevel || 0,
         temperature: currentReading?.temperature || 30,
         efficiency: currentReading?.efficiencyPercent || 85,
@@ -114,6 +114,7 @@ export default function Recommendations() {
         aqiCity: aqiData?.success ? selectedCity : null,
         context: "recommendations",
       });
+      const result = await res.json();
       setHfResponse(result);
       if (result.success) {
         const isRuleBased = result.source === "Rule-based Analysis";
