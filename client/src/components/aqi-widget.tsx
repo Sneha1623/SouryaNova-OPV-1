@@ -76,7 +76,7 @@ export function AQIWidget({ compact = false, dustLevel = 0, efficiency = 85, tem
     if (!aqiData?.success) return;
     setExplaining(true);
     try {
-      const result = await apiRequest("POST", "/api/aqi/ai-explain", {
+      const res = await apiRequest("POST", "/api/aqi/ai-explain", {
         city: selectedCity,
         pm25: aqiData.pm25,
         aqi: aqiData.aqi,
@@ -85,6 +85,7 @@ export function AQIWidget({ compact = false, dustLevel = 0, efficiency = 85, tem
         efficiency,
         temperature,
       });
+      const result = await res.json();
       setExplanation(result);
     } catch {
       setExplanation({
@@ -252,13 +253,14 @@ export function AQIWidget({ compact = false, dustLevel = 0, efficiency = 85, tem
                   disabled={explaining}
                   data-testid="button-aqi-explain"
                   className="gap-1.5 shrink-0"
+                  title="AI will predict how today's air quality affects your panels over the next 7 days"
                 >
                   {explaining ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
                     <Sparkles className="h-3.5 w-3.5" />
                   )}
-                  AI Explain (7-day)
+                  {explaining ? "Analyzing..." : "Predict Panel Impact"}
                 </Button>
               </div>
 
@@ -267,7 +269,7 @@ export function AQIWidget({ compact = false, dustLevel = 0, efficiency = 85, tem
                   <div className="flex items-center gap-1.5">
                     <Sparkles className="h-3.5 w-3.5 text-primary" />
                     <span className="text-xs font-medium">
-                      AI Analysis — 7-Day Impact
+                      7-Day Panel Efficiency Forecast
                     </span>
                     {explanation.isFallback && (
                       <Badge variant="outline" className="text-xs ml-auto">
