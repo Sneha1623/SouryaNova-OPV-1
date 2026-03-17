@@ -1584,109 +1584,69 @@ Input: ${JSON.stringify(inputData)}`;
         temperature = 30,
       } = req.body;
 
-      const hfApiKey = process.env.HF_API_KEY;
-
-      if (!hfApiKey) {
-        // Provide rule-based fallback when no HF key is set
+      const buildFallbackExplanation = () => {
         const sevenDayDust = Math.min(10, dustLevel + (pm25 / 35) * 2.5);
         const efficiencyLoss = ((sevenDayDust - dustLevel) / 10) * 20;
-        return res.json({
-          success: true,
-          explanation: `At PM2.5 of ${pm25} µg/m³ (AQI ${aqi} — ${category}) in ${city}, fine particulate matter settles on solar panel surfaces, blocking light absorption. Over 7 days at this level, estimated dust accumulation will rise from ${Number(dustLevel).toFixed(1)}/10 to ~${sevenDayDust.toFixed(1)}/10, reducing efficiency by ~${efficiencyLoss.toFixed(1)}%. ${pm25 > 55 ? "Current AQI is Poor — panel cleaning every 2-3 days is strongly recommended to prevent significant power loss." : pm25 > 35 ? "Moderate AQI — clean panels every 5-7 days to maintain optimal output." : "AQI is acceptable — standard weekly cleaning schedule is sufficient."} Without cleaning over 7 days, output could drop by up to ${efficiencyLoss.toFixed(0)}%.`,
-          source: "Rule-Based-Fallback",
-          city,
-          pm25,
-          aqi,
-          isFallback: true,
-          needsKey: true,
-        });
-      }
+        return `At PM2.5 of ${pm25} µg/m³ (AQI ${aqi} — ${category}) in ${city}, fine particulate matter settles on solar panel surfaces, blocking light absorption. Over 7 days, dust accumulation will rise from ${Number(dustLevel).toFixed(1)}/10 to ~${sevenDayDust.toFixed(1)}/10, reducing efficiency by ~${efficiencyLoss.toFixed(1)}%. ${pm25 > 55 ? "Current AQI is Poor — clean panels every 2-3 days to prevent significant power loss." : pm25 > 35 ? "Moderate AQI — clean panels every 5-7 days to maintain optimal output." : "AQI is acceptable — standard weekly cleaning schedule is sufficient."} Without cleaning over 7 days, output could drop by up to ${efficiencyLoss.toFixed(0)}%.`;
+      };
 
-      const prompt = `<s>[INST] You are a solar panel maintenance expert. Explain the impact of current air quality on solar panels.
+      const groqKey = process.env.GROQ_API_KEY;
 
-Current Data:
-- City: ${city}
-- PM2.5: ${pm25} µg/m³ (AQI: ${aqi} — ${category})
-- Panel Dust Level: ${dustLevel}/10
-- Panel Efficiency: ${efficiency}%
-- Temperature: ${temperature}°C
-
-Analyze and explain:
-1. How this PM2.5 level affects solar panel dust accumulation
-2. If PM2.5 stays at ${pm25} µg/m³ for 7 days — what will happen to panel efficiency and maintenance needs?
-3. Recommended cleaning frequency based on this AQI
-4. Estimated efficiency loss over 7 days without cleaning
-
-Be specific with numbers. Keep response under 200 words. [/INST]</s>`;
-
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 25000);
-
-      try {
-        const hfResponse = await fetch(
-          "https://api-inference.huggingface.co/models/mistralai/Mistral-7B-Instruct-v0.1",
-          {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${hfApiKey}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              inputs: prompt,
-              parameters: {
-                max_new_tokens: 300,
-                temperature: 0.6,
-                top_p: 0.9,
-                do_sample: true,
-                return_full_text: false,
+      if (groqKey) {
+        try {
+          const groq = new Groq({ apiKey: groqKey });
+          const completion = await groq.chat.completions.create({
+            model: "llama-3.3-70b-versatile",
+            messages: [
+              {
+                role: "system",
+                content: "You are a solar panel maintenance expert. Give concise, data-driven 7-day forecasts of how air quality affects solar panel efficiency. Always include specific numbers for efficiency loss and recommended cleaning frequency.",
               },
-            }),
-            signal: controller.signal,
+              {
+                role: "user",
+                content: `Current air quality in ${city}: PM2.5 = ${pm25} µg/m³, AQI = ${aqi} (${category}). Solar panel status: dust level ${dustLevel}/10, efficiency ${efficiency}%, temperature ${temperature}°C.\n\nIn 3-4 sentences, forecast: (1) how this PM2.5 level will affect dust buildup on panels over 7 days, (2) estimated efficiency loss if panels are not cleaned, and (3) recommended cleaning frequency. Be specific with numbers.`,
+              },
+            ],
+            max_tokens: 200,
+            temperature: 0.5,
+          });
+
+          const text = completion.choices[0]?.message?.content?.trim() || "";
+          if (text) {
+            return res.json({
+              success: true,
+              explanation: text,
+              source: "Groq AI (Llama 3.3)",
+              city,
+              pm25,
+              aqi,
+              isFallback: false,
+            });
           }
-        );
-
-        clearTimeout(timeoutId);
-
-        if (!hfResponse.ok) {
-          throw new Error(`HuggingFace error ${hfResponse.status}`);
+        } catch (groqErr) {
+          console.error("Groq AQI explain error:", groqErr instanceof Error ? groqErr.message : groqErr);
         }
-
-        const hfResult = await hfResponse.json();
-        let explanation = "";
-
-        if (Array.isArray(hfResult) && hfResult[0]?.generated_text) {
-          explanation = hfResult[0].generated_text.trim();
-        } else if (hfResult.generated_text) {
-          explanation = hfResult.generated_text.trim();
-        } else if (hfResult.error) {
-          throw new Error(hfResult.error);
-        }
-
-        return res.json({
-          success: true,
-          explanation,
-          source: "HuggingFace-Mistral-7B",
-          city,
-          pm25,
-          aqi,
-        });
-      } catch (fetchErr) {
-        clearTimeout(timeoutId);
-        throw fetchErr;
       }
-    } catch (error) {
-      const errMsg = error instanceof Error ? error.message : String(error);
-      console.error("AQI AI explain error:", errMsg);
-
-      // Return a rule-based fallback explanation when HF is unavailable
-      const { pm25 = 0, city = "city", aqi = 0, dustLevel = 0, efficiency = 85 } = req.body;
-      const sevenDayDust = Math.min(10, dustLevel + (pm25 / 35) * 2.5);
-      const efficiencyLoss = ((sevenDayDust - dustLevel) / 10) * 20;
 
       return res.json({
         success: true,
-        explanation: `At PM2.5 of ${pm25} µg/m³ (AQI ${aqi}) in ${city}, fine particulate matter settles on panel surfaces and reduces light transmission. Over 7 days at this level, dust accumulation is expected to increase from ${dustLevel.toFixed(1)}/10 to approximately ${sevenDayDust.toFixed(1)}/10, reducing efficiency by an estimated ${efficiencyLoss.toFixed(1)}%. ${pm25 > 55 ? "Current air quality is Poor — cleaning every 3-4 days is strongly recommended." : pm25 > 35 ? "Moderate AQI — cleaning every 5-7 days is advisable." : "AQI is acceptable — standard weekly cleaning schedule is sufficient."} Without cleaning, panel performance will drop below optimal levels within ${pm25 > 55 ? "3-4" : "5-7"} days.`,
-        source: "Rule-Based-Fallback",
+        explanation: buildFallbackExplanation(),
+        source: "Rule-Based Analysis",
+        city,
+        pm25,
+        aqi,
+        isFallback: true,
+      });
+    } catch (error) {
+      const errMsg = error instanceof Error ? error.message : String(error);
+      console.error("AQI AI explain error:", errMsg);
+      const { pm25 = 0, city = "city", aqi = 0, dustLevel = 0 } = req.body;
+      const sevenDayDust = Math.min(10, dustLevel + (pm25 / 35) * 2.5);
+      const efficiencyLoss = ((sevenDayDust - dustLevel) / 10) * 20;
+      return res.json({
+        success: true,
+        explanation: `At PM2.5 of ${pm25} µg/m³ in ${city}, panels will accumulate dust over 7 days, estimated efficiency loss: ${efficiencyLoss.toFixed(1)}%. ${pm25 > 55 ? "Clean every 2-3 days." : pm25 > 35 ? "Clean every 5-7 days." : "Weekly cleaning is sufficient."}`,
+        source: "Rule-Based Analysis",
         city,
         pm25,
         aqi,
