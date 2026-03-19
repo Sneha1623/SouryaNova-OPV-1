@@ -18,6 +18,8 @@ import CostAnalysis from "@/pages/cost-analysis";
 import Reports from "@/pages/reports";
 import PanelsPage from "@/pages/panels";
 import PanelDetailPage from "@/pages/panel-detail";
+import PaymentPage from "@/pages/payment";
+import DemoBookingPage from "@/pages/demo-booking";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -32,6 +34,8 @@ function Router() {
       <Route path="/settings" component={Settings} />
       <Route path="/cost-analysis" component={CostAnalysis} />
       <Route path="/reports" component={Reports} />
+      <Route path="/payment" component={PaymentPage} />
+      <Route path="/demo-booking" component={DemoBookingPage} />
       <Route component={NotFound} />
     </Switch>
   );

@@ -1,4 +1,4 @@
-import { Home, TrendingUp, Lightbulb, Activity, Settings, BarChart3, Grid3x3, FileText } from "lucide-react";
+import { Home, TrendingUp, Lightbulb, Activity, Settings, BarChart3, Grid3x3, FileText, CreditCard, Calendar } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import {
   Sidebar,
@@ -58,6 +58,21 @@ const menuItems = [
   },
 ];
 
+const actionItems = [
+  {
+    title: "Payment & Pricing",
+    url: "/payment",
+    icon: CreditCard,
+    testId: "link-payment",
+  },
+  {
+    title: "Book Demo",
+    url: "/demo-booking",
+    icon: Calendar,
+    testId: "link-demo-booking",
+  },
+];
+
 export function AppSidebar() {
   const [location] = useLocation();
 
@@ -94,6 +109,25 @@ export function AppSidebar() {
           <SidebarGroupContent>
             <SidebarMenu>
               {menuItems.map((item) => (
+                <SidebarMenuItem key={item.title}>
+                  <SidebarMenuButton asChild isActive={location === item.url}>
+                    <Link href={item.url} data-testid={item.testId}>
+                      <item.icon className="h-4 w-4" />
+                      <span>{item.title}</span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+        <SidebarGroup>
+          <SidebarGroupLabel className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            Actions
+          </SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {actionItems.map((item) => (
                 <SidebarMenuItem key={item.title}>
                   <SidebarMenuButton asChild isActive={location === item.url}>
                     <Link href={item.url} data-testid={item.testId}>
