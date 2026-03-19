@@ -660,6 +660,7 @@ export default function PanelsPage() {
                   {TIERS.map((tier) => {
                     const Icon = tier.icon;
                     const isSelected = selectedTier?.id === tier.id;
+                    const isEnterprise = tier.id === "commercial";
                     return (
                       <button
                         key={tier.id}
@@ -671,16 +672,37 @@ export default function PanelsPage() {
                           "hover-elevate"
                         )}
                       >
-                        <div className={cn("flex items-center gap-2 mb-1.5", tier.color)}>
-                          <Icon className="h-4 w-4 shrink-0" />
-                          <span className="font-semibold text-sm">{tier.label}</span>
-                        </div>
-                        <p className="text-xs text-muted-foreground leading-snug">
-                          {tier.description}
-                        </p>
-                        <p className={cn("text-xs font-medium mt-1.5", tier.color)}>
-                          {tier.min === tier.max ? `${tier.min}` : `${tier.min}–${tier.max}`} panels
-                        </p>
+                        {isEnterprise ? (
+                          <>
+                            <div className={cn("flex items-center gap-2 mb-1", tier.color)}>
+                              <Icon className="h-4 w-4 shrink-0" />
+                              <span className="font-semibold text-sm">{tier.label}</span>
+                            </div>
+                            <span className="inline-block mb-1.5 rounded-sm bg-purple-100 dark:bg-purple-900/60 px-1.5 py-0.5 text-[10px] font-semibold text-purple-700 dark:text-purple-300 uppercase tracking-wide">
+                              Enterprise
+                            </span>
+                            <p className="text-xs text-muted-foreground leading-snug">
+                              {tier.description}
+                            </p>
+                            <p className={cn("flex items-center gap-1 text-xs font-medium mt-1.5", tier.color)}>
+                              <Calendar className="h-3 w-3" />
+                              Book a Demo
+                            </p>
+                          </>
+                        ) : (
+                          <>
+                            <div className={cn("flex items-center gap-2 mb-1.5", tier.color)}>
+                              <Icon className="h-4 w-4 shrink-0" />
+                              <span className="font-semibold text-sm">{tier.label}</span>
+                            </div>
+                            <p className="text-xs text-muted-foreground leading-snug">
+                              {tier.description}
+                            </p>
+                            <p className={cn("text-xs font-medium mt-1.5", tier.color)}>
+                              {tier.min === tier.max ? `${tier.min}` : `${tier.min}–${tier.max}`} panels
+                            </p>
+                          </>
+                        )}
                       </button>
                     );
                   })}
