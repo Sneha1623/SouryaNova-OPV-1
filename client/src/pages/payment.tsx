@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useLocation } from "wouter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -12,7 +13,7 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { AlertCircle, CheckCircle2, AlertTriangle } from "lucide-react";
+import { AlertCircle, CheckCircle2, AlertTriangle, Calendar, Phone, Mail, Building2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 
@@ -102,6 +103,7 @@ const DEMO_CARD = {
 };
 
 export default function PaymentPage() {
+  const [, navigate] = useLocation();
   const [selectedTier, setSelectedTier] = useState<string>("standard");
   const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
   const [cardDetails, setCardDetails] = useState({
@@ -200,32 +202,83 @@ export default function PaymentPage() {
               </div>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div>
-                <p className="text-3xl font-bold">₹{tier.price.toLocaleString()}</p>
-                <p className="text-sm text-muted-foreground">{tier.panelCount}</p>
-              </div>
+              {tier.id === "commercial" ? (
+                <>
+                  <div className="rounded-md bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 p-3 space-y-2">
+                    <div className="flex items-center gap-2">
+                      <Building2 className="h-4 w-4 text-purple-600 dark:text-purple-400" />
+                      <span className="text-sm font-semibold text-purple-800 dark:text-purple-200">Custom Pricing</span>
+                    </div>
+                    <p className="text-xs text-purple-700 dark:text-purple-300 leading-relaxed">
+                      Enterprise plans are custom-quoted after a free site assessment. Contact our team to get started.
+                    </p>
+                    <div className="pt-1 space-y-1.5 text-xs text-purple-700 dark:text-purple-300">
+                      <div className="flex items-center gap-2">
+                        <Phone className="h-3 w-3 shrink-0" />
+                        <span>Dedicated project manager</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Mail className="h-3 w-3 shrink-0" />
+                        <span>Custom quote within 48 hours</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Calendar className="h-3 w-3 shrink-0" />
+                        <span>Free on-site assessment</span>
+                      </div>
+                    </div>
+                  </div>
 
-              <ul className="space-y-2">
-                {tier.features.map((feature, idx) => (
-                  <li key={idx} className="text-sm flex items-start gap-2">
-                    <CheckCircle2 className="h-4 w-4 text-success mt-0.5 shrink-0" />
-                    <span>{feature}</span>
-                  </li>
-                ))}
-              </ul>
+                  <ul className="space-y-2">
+                    {tier.features.map((feature, idx) => (
+                      <li key={idx} className="text-sm flex items-start gap-2">
+                        <CheckCircle2 className="h-4 w-4 text-success mt-0.5 shrink-0" />
+                        <span>{feature}</span>
+                      </li>
+                    ))}
+                  </ul>
 
-              <Button
-                className="w-full mt-4"
-                variant={selectedTier === tier.id ? "default" : "outline"}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSelectedTier(tier.id);
-                  handlePaymentClick();
-                }}
-                data-testid={`button-select-tier-${tier.id}`}
-              >
-                {selectedTier === tier.id ? "Continue to Payment" : "Select Plan"}
-              </Button>
+                  <Button
+                    className="w-full mt-4 bg-purple-600 hover:bg-purple-700 text-white"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      navigate("/demo-booking");
+                    }}
+                    data-testid="button-book-demo-commercial"
+                  >
+                    <Calendar className="h-4 w-4 mr-2" />
+                    Book a Free Demo
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <p className="text-3xl font-bold">₹{tier.price.toLocaleString()}</p>
+                    <p className="text-sm text-muted-foreground">{tier.panelCount}</p>
+                  </div>
+
+                  <ul className="space-y-2">
+                    {tier.features.map((feature, idx) => (
+                      <li key={idx} className="text-sm flex items-start gap-2">
+                        <CheckCircle2 className="h-4 w-4 text-success mt-0.5 shrink-0" />
+                        <span>{feature}</span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  <Button
+                    className="w-full mt-4"
+                    variant={selectedTier === tier.id ? "default" : "outline"}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedTier(tier.id);
+                      handlePaymentClick();
+                    }}
+                    data-testid={`button-select-tier-${tier.id}`}
+                  >
+                    {selectedTier === tier.id ? "Continue to Payment" : "Select Plan"}
+                  </Button>
+                </>
+              )}
             </CardContent>
           </Card>
         ))}
