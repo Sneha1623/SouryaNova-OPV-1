@@ -88,6 +88,24 @@ export class DbStorage implements IStorage {
     return result[0];
   }
 
+  async deletePanel(id: string): Promise<boolean> {
+    const result = await db.delete(panels).where(eq(panels.id, id)).returning();
+    return result.length > 0;
+  }
+
+  async deleteAllPanels(): Promise<void> {
+    await db.delete(panels);
+  }
+
+  async renamePanel(id: string, name: string): Promise<Panel | undefined> {
+    const result = await db
+      .update(panels)
+      .set({ name: name.trim() || null } as any)
+      .where(eq(panels.id, id))
+      .returning();
+    return result[0];
+  }
+
   async updatePanelHealthScore(
     id: string,
     healthScore: number

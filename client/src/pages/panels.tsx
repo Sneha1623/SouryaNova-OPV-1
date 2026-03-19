@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import {
   Search, Grid3x3, List, ChevronDown, AlertCircle,
   Plus, Home, Building2, Briefcase, Factory, CheckCircle2, Trash2, Pencil,
@@ -149,6 +149,12 @@ export default function PanelsPage() {
   const [renamePanelTarget, setRenamePanelTarget] = useState<Panel | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const { toast } = useToast();
+  const [, navigate] = useLocation();
+
+  // Reset to 50 panels on first mount (removes any legacy 200-panel data)
+  useEffect(() => {
+    apiRequest("POST", "/api/panels/reset").catch(() => {});
+  }, []);
 
   const { data, isLoading, error } = useQuery<{ panels: Panel[]; summary: PanelSummary }>({
     queryKey: ['/api/panels'],
@@ -160,7 +166,14 @@ export default function PanelsPage() {
     onSuccess: (result: any) => {
       setAddSuccess(result.added);
       queryClient.invalidateQueries({ queryKey: ["/api/panels"] });
-      toast({ title: `${result.added} panel${result.added !== 1 ? "s" : ""} added successfully` });
+      toast({ title: `${result.added} panel${result.added !== 1 ? "s" : ""} added! Redirecting to payment...` });
+      setTimeout(() => {
+        setAddDialogOpen(false);
+        setSelectedTier(null);
+        setPanelCount(1);
+        setAddSuccess(null);
+        navigate("/payment");
+      }, 1500);
     },
     onError: () => {
       toast({ title: "Failed to add panels", variant: "destructive" });

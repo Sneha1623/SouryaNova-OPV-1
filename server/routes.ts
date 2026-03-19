@@ -53,23 +53,23 @@ export function registerRoutes(app: Express) {
   // INITIALIZATION ROUTE
   //==============================================
 
-  // Initialize 200 panels if they don't exist
+  // Initialize 50 panels if they don't exist
   app.post("/api/init/panels", async (req: Request, res: Response) => {
     try {
       const existingPanels = await storage.getAllPanels();
       
-      if (existingPanels.length >= 200) {
+      if (existingPanels.length >= 50) {
         return res.json({ 
           message: "Panels already initialized",
           count: existingPanels.length 
         });
       }
 
-        // Create 200 panels
-      for (let i = 1; i <= 200; i++) {
-        // Determine location based on grid layout (20x10 grid)
-        const row = Math.ceil(i / 20);
-        const col = ((i - 1) % 20) + 1;
+      // Create 50 panels
+      for (let i = 1; i <= 50; i++) {
+        // Determine location based on grid layout (10x5 grid)
+        const row = Math.ceil(i / 10);
+        const col = ((i - 1) % 10) + 1;
         const location = `Row ${String(row).padStart(2, '0')}, Col ${String(col).padStart(2, '0')}`;
         
         // Determine status (most active, some in maintenance)
@@ -91,12 +91,41 @@ export function registerRoutes(app: Express) {
       }
 
       res.json({ 
-        message: "Successfully initialized 200 panels",
-        count: 200 
+        message: "Successfully initialized 50 panels",
+        count: 50 
       });
     } catch (error) {
       console.error('Error initializing panels:', error);
       res.status(500).json({ error: "Failed to initialize panels" });
+    }
+  });
+
+  // Reset all panels to exactly 50
+  app.post("/api/panels/reset", async (req: Request, res: Response) => {
+    try {
+      await storage.deleteAllPanels();
+      
+      for (let i = 1; i <= 50; i++) {
+        const row = Math.ceil(i / 10);
+        const col = ((i - 1) % 10) + 1;
+        const location = `Row ${String(row).padStart(2, '0')}, Col ${String(col).padStart(2, '0')}`;
+        
+        let status: 'active' | 'maintenance' | 'offline' | 'damaged' = 'active';
+        const rand = Math.random();
+        if (rand < 0.05) status = 'maintenance';
+        else if (rand < 0.07) status = 'offline';
+        else if (rand < 0.08) status = 'damaged';
+
+        const panel = await storage.createPanel({ panelNumber: i, location });
+        if (status !== 'active') {
+          await storage.updatePanelStatus(panel.id, status);
+        }
+      }
+
+      res.json({ message: "Reset to 50 panels", count: 50 });
+    } catch (error) {
+      console.error('Error resetting panels:', error);
+      res.status(500).json({ error: "Failed to reset panels" });
     }
   });
 

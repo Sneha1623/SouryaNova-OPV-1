@@ -26,6 +26,7 @@ export interface IStorage {
   getPanelByNumber(panelNumber: number): Promise<Panel | undefined>;
   createPanel(panel: InsertPanel): Promise<Panel>;
   deletePanel(id: string): Promise<boolean>;
+  deleteAllPanels(): Promise<void>;
   renamePanel(id: string, name: string): Promise<Panel | undefined>;
   updatePanelHealthScore(id: string, healthScore: number): Promise<Panel | undefined>;
   updatePanelStatus(id: string, status: string): Promise<Panel | undefined>;
@@ -87,15 +88,15 @@ export class MemStorage implements IStorage {
     this.systemHealthRecords = new Map();
     this.autoTiltSettings = null;
 
-    // Initialize 200 panels
+    // Initialize 50 panels
     this.initializePanels();
     // Initialize default auto-tilt settings
     this.initializeAutoTiltSettings();
   }
 
   private initializePanels() {
-    const rows = 10; // 10 rows
-    const cols = 20; // 20 columns per row = 200 panels
+    const rows = 5; // 5 rows
+    const cols = 10; // 10 columns per row = 50 panels
     
     for (let row = 1; row <= rows; row++) {
       for (let col = 1; col <= cols; col++) {
@@ -148,6 +149,10 @@ export class MemStorage implements IStorage {
 
   async deletePanel(id: string): Promise<boolean> {
     return this.panels.delete(id);
+  }
+
+  async deleteAllPanels(): Promise<void> {
+    this.panels.clear();
   }
 
   async renamePanel(id: string, name: string): Promise<Panel | undefined> {
