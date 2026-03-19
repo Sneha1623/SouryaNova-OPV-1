@@ -4,6 +4,7 @@ import { Link, useLocation } from "wouter";
 import {
   Search, Grid3x3, List, ChevronDown, AlertCircle,
   Plus, Home, Building2, Briefcase, Factory, CheckCircle2, Trash2, Pencil,
+  Phone, Mail, Calendar, Info,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -685,7 +686,47 @@ export default function PanelsPage() {
                   })}
                 </div>
 
-                {selectedTier && (
+                {selectedTier && selectedTier.id === "commercial" ? (
+                  <div className="mt-4 rounded-md border border-purple-200 dark:border-purple-800 bg-purple-50 dark:bg-purple-950/30 p-4 space-y-4">
+                    <div className="flex items-start gap-3">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-purple-100 dark:bg-purple-900/50">
+                        <Info className="h-5 w-5 text-purple-600 dark:text-purple-400" />
+                      </div>
+                      <div>
+                        <p className="font-semibold text-sm text-purple-900 dark:text-purple-100">
+                          Enterprise / Commercial Plan
+                        </p>
+                        <p className="text-xs text-purple-700 dark:text-purple-300 mt-1 leading-relaxed">
+                          Commercial-scale installations (7–10 kWp, 14–20 panels) require a custom
+                          site survey and engineering assessment. Our team handles end-to-end
+                          project planning, subsidy approvals, and grid connectivity.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2 text-xs text-purple-800 dark:text-purple-200">
+                      <div className="flex items-center gap-2">
+                        <Phone className="h-3.5 w-3.5 shrink-0" />
+                        <span>Dedicated project manager assigned after demo</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Mail className="h-3.5 w-3.5 shrink-0" />
+                        <span>Custom quote delivered within 48 hours</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Calendar className="h-3.5 w-3.5 shrink-0" />
+                        <span>Free on-site assessment included</span>
+                      </div>
+                    </div>
+
+                    <div className="border-t border-purple-200 dark:border-purple-700 pt-3">
+                      <p className="text-xs text-muted-foreground">
+                        To proceed, please book a free demo. Our enterprise team will contact you
+                        within 24 hours to schedule a site visit and design your system.
+                      </p>
+                    </div>
+                  </div>
+                ) : selectedTier ? (
                   <div className="mt-4 space-y-3 rounded-md border bg-muted/30 p-4">
                     <div className="flex items-center justify-between">
                       <span className="text-sm font-medium">Number of panels</span>
@@ -713,20 +754,31 @@ export default function PanelsPage() {
                       (new total: {panels.length + panelCount})
                     </p>
                   </div>
-                )}
+                ) : null}
               </div>
 
               <DialogFooter className="gap-2">
                 <Button variant="outline" onClick={handleDialogClose}>
                   Cancel
                 </Button>
-                <Button
-                  onClick={handleAdd}
-                  disabled={!selectedTier || addMutation.isPending}
-                  data-testid="button-confirm-add-panels"
-                >
-                  {addMutation.isPending ? "Adding..." : `Add ${selectedTier ? panelCount : ""} Panels`}
-                </Button>
+                {selectedTier?.id === "commercial" ? (
+                  <Button
+                    onClick={() => { handleDialogClose(); navigate("/demo-booking"); }}
+                    className="bg-purple-600 hover:bg-purple-700 text-white"
+                    data-testid="button-book-enterprise-demo"
+                  >
+                    <Calendar className="h-4 w-4 mr-2" />
+                    Book a Free Demo
+                  </Button>
+                ) : (
+                  <Button
+                    onClick={handleAdd}
+                    disabled={!selectedTier || addMutation.isPending}
+                    data-testid="button-confirm-add-panels"
+                  >
+                    {addMutation.isPending ? "Adding..." : `Add ${selectedTier ? panelCount : ""} Panels`}
+                  </Button>
+                )}
               </DialogFooter>
             </>
           )}
