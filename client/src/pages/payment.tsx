@@ -31,7 +31,7 @@ const SUBSCRIPTION_TIERS: SubscriptionTier[] = [
   {
     id: "essential",
     name: "Essential",
-    price: 25000,
+    price: 2000,
     capacity: "1-2 kWp",
     panelCount: "2-4 Panels",
     features: [
@@ -45,7 +45,7 @@ const SUBSCRIPTION_TIERS: SubscriptionTier[] = [
   {
     id: "standard",
     name: "Standard",
-    price: 60000,
+    price: 15000,
     capacity: "3-4 kWp",
     panelCount: "6-8 Panels",
     features: [
@@ -61,7 +61,7 @@ const SUBSCRIPTION_TIERS: SubscriptionTier[] = [
   {
     id: "high-load",
     name: "High Load",
-    price: 110000,
+    price: 30000,
     capacity: "5-6 kWp",
     panelCount: "10-12 Panels",
     features: [
