@@ -17,7 +17,23 @@ import {
   type PanelDetail,
   type HealthScoreFactors,
 } from "@shared/schema";
-import { randomUUID } from "crypto";
+import { randomUUID, createHash } from "crypto";
+
+// ── Auth types ──────────────────────────────────────────────
+export type User = {
+  id: string;
+  name: string;
+  email: string;
+  passwordHash: string;
+  plan?: string;
+  createdAt: string;
+};
+
+export type PublicUser = Omit<User, "passwordHash">;
+
+function hashPassword(password: string): string {
+  return createHash("sha256").update(password + "solar-optimizer-salt").digest("hex");
+}
 
 export interface IStorage {
   // Panels
@@ -68,6 +84,15 @@ export interface IStorage {
 
   // Health Score Calculation
   calculateHealthScore(reading: SensorReading): HealthScoreFactors;
+
+  // Auth
+  createUser(name: string, email: string, password: string): Promise<PublicUser>;
+  findUserByEmail(email: string): Promise<User | undefined>;
+  getUserById(id: string): Promise<User | undefined>;
+  createSession(userId: string): Promise<string>;
+  getSessionUser(token: string): Promise<PublicUser | undefined>;
+  deleteSession(token: string): Promise<void>;
+  updateUserPlan(userId: string, plan: string): Promise<void>;
 }
 
 export class MemStorage implements IStorage {
@@ -78,6 +103,8 @@ export class MemStorage implements IStorage {
   private alerts: Map<string, Alert>;
   private systemHealthRecords: Map<string, SystemHealth>;
   private autoTiltSettings: AutoTiltSettings | null;
+  private users: Map<string, User>;
+  private sessions: Map<string, string>; // token → userId
 
   constructor() {
     this.panels = new Map();
@@ -87,6 +114,8 @@ export class MemStorage implements IStorage {
     this.alerts = new Map();
     this.systemHealthRecords = new Map();
     this.autoTiltSettings = null;
+    this.users = new Map();
+    this.sessions = new Map();
 
     // Initialize 50 panels
     this.initializePanels();
@@ -515,6 +544,62 @@ export class MemStorage implements IStorage {
       this.recommendations.set(id, rec);
     }
   }
+
+  // ── Auth ─────────────────────────────────────────────────
+  async createUser(name: string, email: string, password: string): Promise<PublicUser> {
+    const existing = Array.from(this.users.values()).find(
+      (u) => u.email.toLowerCase() === email.toLowerCase()
+    );
+    if (existing) throw new Error("Email already registered");
+    const id = randomUUID();
+    const user: User = {
+      id,
+      name,
+      email: email.toLowerCase(),
+      passwordHash: hashPassword(password),
+      createdAt: new Date().toISOString(),
+    };
+    this.users.set(id, user);
+    const { passwordHash: _, ...pub } = user;
+    return pub;
+  }
+
+  async findUserByEmail(email: string): Promise<User | undefined> {
+    return Array.from(this.users.values()).find(
+      (u) => u.email.toLowerCase() === email.toLowerCase()
+    );
+  }
+
+  async getUserById(id: string): Promise<User | undefined> {
+    return this.users.get(id);
+  }
+
+  async createSession(userId: string): Promise<string> {
+    const token = randomUUID();
+    this.sessions.set(token, userId);
+    return token;
+  }
+
+  async getSessionUser(token: string): Promise<PublicUser | undefined> {
+    const userId = this.sessions.get(token);
+    if (!userId) return undefined;
+    const user = this.users.get(userId);
+    if (!user) return undefined;
+    const { passwordHash: _, ...pub } = user;
+    return pub;
+  }
+
+  async deleteSession(token: string): Promise<void> {
+    this.sessions.delete(token);
+  }
+
+  async updateUserPlan(userId: string, plan: string): Promise<void> {
+    const user = this.users.get(userId);
+    if (user) {
+      user.plan = plan;
+      this.users.set(userId, user);
+    }
+  }
 }
 
 // Use PostgreSQL storage if DATABASE_URL is available, otherwise use in-memory
@@ -729,6 +814,29 @@ class StorageDelegator implements IStorage {
   // Health Score Calculation
   calculateHealthScore(reading: SensorReading) {
     return this.activeStorage.calculateHealthScore(reading);
+  }
+
+  // Auth – always use memStorage for sessions (fast, consistent)
+  async createUser(name: string, email: string, password: string) {
+    return (this.memStorage as MemStorage).createUser(name, email, password);
+  }
+  async findUserByEmail(email: string) {
+    return (this.memStorage as MemStorage).findUserByEmail(email);
+  }
+  async getUserById(id: string) {
+    return (this.memStorage as MemStorage).getUserById(id);
+  }
+  async createSession(userId: string) {
+    return (this.memStorage as MemStorage).createSession(userId);
+  }
+  async getSessionUser(token: string) {
+    return (this.memStorage as MemStorage).getSessionUser(token);
+  }
+  async deleteSession(token: string) {
+    return (this.memStorage as MemStorage).deleteSession(token);
+  }
+  async updateUserPlan(userId: string, plan: string) {
+    return (this.memStorage as MemStorage).updateUserPlan(userId, plan);
   }
 }
 
