@@ -1,210 +1,163 @@
-# Solar Panel Efficiency Optimizer - Design Guidelines
+# Solar Optimizer — Design Guidelines
 
-## Design Approach
+## Design Philosophy
 
-**Selected Framework**: Material Design 3 with dashboard specialization
-**Rationale**: This utility-focused application requires information-dense layouts, real-time data visualization, and clear alert systems. Material Design excels at creating hierarchical data displays while maintaining clarity and usability across web and mobile platforms.
+Solar Optimizer uses a **professional SaaS dashboard** aesthetic: information-dense, clean, and action-oriented. Every design decision prioritizes clarity of data over decoration.
 
----
-
-## Core Design Elements
-
-### A. Color Palette
-
-**Light Mode:**
-- Primary: 142 71% 45% (Renewable energy green - vibrant, trustworthy)
-- Secondary: 45 95% 55% (Solar yellow - energetic, optimistic)
-- Surface: 0 0% 98% (Clean background)
-- Error/Alert: 4 90% 58% (Critical warnings)
-- Warning: 38 92% 50% (Performance warnings)
-- Success: 142 76% 36% (Optimal performance)
-
-**Dark Mode:**
-- Primary: 142 65% 55% (Softer green for dark backgrounds)
-- Secondary: 45 90% 60% (Warm solar accent)
-- Surface: 240 10% 12% (Deep charcoal)
-- Surface Variant: 240 6% 18% (Card backgrounds)
-- Error: 4 85% 63%
-- Warning: 38 90% 55%
-- Success: 142 70% 45%
-
-**Data Visualization Colors:**
-- Energy Output: 142 71% 45% (Green gradient)
-- Temperature: 4 85% 58% (Red-orange gradient)
-- Dust Levels: 38 65% 50% (Amber)
-- Sunlight Intensity: 45 95% 55% (Yellow)
-- Efficiency Trend: 199 89% 48% (Blue)
-
-### B. Typography
-
-**Font Stack**: 
-- Primary: 'Inter' from Google Fonts (excellent for dashboards and data)
-- Monospace (for metrics): 'JetBrains Mono' (sensor readings, timestamps)
-
-**Type Scale:**
-- Dashboard Title: 2.5rem / font-bold / tracking-tight
-- Section Headers: 1.5rem / font-semibold
-- Metric Labels: 0.875rem / font-medium / uppercase / tracking-wide
-- Metric Values: 2rem / font-bold / monospace
-- Body Text: 1rem / font-normal
-- Small/Helper Text: 0.75rem / font-normal
-
-### C. Layout System
-
-**Spacing Primitives**: Use Tailwind units of 2, 4, 6, 8, 12, 16, 24
-- Component padding: p-6 to p-8
-- Section spacing: mb-8 to mb-12
-- Card gaps: gap-6
-- Dashboard grid gaps: gap-4
-
-**Grid Structure:**
-- Desktop: 12-column grid with gap-6
-- Tablet: 8-column grid with gap-4
-- Mobile: 4-column grid with gap-4
-
-**Dashboard Layout:**
-- Sidebar Navigation: Fixed 280px width (desktop), collapsible drawer (mobile)
-- Main Content: Fluid with max-w-screen-2xl
-- Widget Cards: Responsive grid (grid-cols-1 md:grid-cols-2 lg:grid-cols-3)
-
-### D. Component Library
-
-**Navigation:**
-- Top App Bar: Fixed, elevated, contains alerts badge and user menu
-- Side Navigation: Vertical rail with icons + labels, sections for Dashboard, Analytics, Recommendations, System Health, Settings
-- Active state: Bold text with accent border-l-4
-
-**Data Display Components:**
-
-1. **Metric Cards**
-   - Elevated cards (shadow-lg) with rounded-2xl
-   - Large metric value at top in monospace
-   - Trend indicator (up/down arrow with percentage)
-   - Mini sparkline chart below metric
-   - Color-coded left border (4px) based on status
-
-2. **Real-Time Gauges**
-   - Circular progress indicators for efficiency percentage
-   - Color transitions: red (0-50%), amber (50-75%), green (75-100%)
-   - Center value in large bold text
-   - Label below in smaller text
-
-3. **Time-Series Charts**
-   - Line charts with smooth curves for trends
-   - Area fills with 20% opacity below lines
-   - Grid lines at 25% opacity
-   - Interactive tooltips on hover
-   - Time range selector (1H, 6H, 24H, 7D, 30D)
-
-4. **Alert Banners**
-   - Full-width banners at top of content area
-   - Icon + Message + Timestamp + Action button
-   - Color-coded backgrounds: Error (red/10%), Warning (amber/10%), Info (blue/10%)
-   - Dismissible with X button
-
-5. **Recommendation Cards**
-   - Stacked list with priority badges
-   - Impact score visualization (horizontal bars)
-   - Urgency indicators (High/Medium/Low chips)
-   - Expand/collapse for AI explanation
-   - Action buttons at card footer
-
-6. **Status Indicators**
-   - Small circular badges with pulse animation for "live" data
-   - Color states: Green (optimal), Yellow (warning), Red (critical), Gray (offline)
-
-**Forms & Controls:**
-- Threshold sliders with value display
-- Toggle switches for automation features
-- Date/time pickers for scheduling
-- All inputs with clear labels and helper text
-- Focus states with 2px accent border
-
-**AI Explainability Module:**
-- Expandable panels showing "Why this recommendation?"
-- Feature importance bars (horizontal stacked)
-- Natural language explanation in readable paragraphs
-- "Learn More" links to documentation
-
-### E. Animations
-
-**Minimal, Purposeful Motion:**
-- Data updates: Smooth number transitions (300ms ease-out)
-- Chart animations: Fade-in on load (500ms)
-- Alert entry: Slide down from top (200ms)
-- Card hover: Subtle lift (transform scale 1.01, 150ms)
-- Navigation drawer: Slide transition (250ms)
-
-**Loading States:**
-- Skeleton screens for chart areas
-- Shimmer effect on metric cards during data fetch
-- Linear progress bar for background operations
+**Principles:**
+1. Data first — metrics are the hero, not imagery
+2. Consistent hierarchy — three levels of text and spacing, never more
+3. Purposeful color — color carries meaning (green = healthy, amber = warning, red = critical)
+4. Minimal motion — transitions exist only to orient the user, not to impress
 
 ---
 
-## Dashboard Sections
+## Color System
 
-### 1. Overview Dashboard (Home)
-- 4 key metric cards in top row (Energy Output, Efficiency %, Sunlight Intensity, System Status)
-- 2-column layout below: Left = Real-time line chart, Right = Live gauges
-- Alert banner section if any warnings exist
-- Quick actions panel (Manual refresh, Download report)
+### Semantic Tokens (defined in `index.css`)
 
-### 2. Predictive Analytics
-- Performance forecast graph (7-day ahead)
-- Degradation risk indicators
-- Maintenance calendar with predicted cleaning dates
-- Historical comparison charts
+| Token | Light | Dark | Usage |
+|-------|-------|------|-------|
+| `--primary` | 142 71% 45% | 142 65% 55% | Brand green, CTAs, active nav |
+| `--secondary` | 45 95% 55% | 45 90% 60% | Solar yellow, secondary actions |
+| `--background` | 0 0% 98% | 240 10% 12% | Page background |
+| `--card` | 0 0% 100% | 240 6% 15% | Card surfaces |
+| `--muted` | 210 20% 96% | 240 6% 18% | Subtle backgrounds |
+| `--destructive` | 4 90% 58% | 4 85% 63% | Errors, critical alerts |
+| `--success` | 142 76% 36% | 142 70% 45% | Healthy status, success states |
 
-### 3. Smart Recommendations
-- Priority-sorted list of recommendations
-- Filter controls (By Impact, By Type, By Urgency)
-- Each card shows: Title, Description, Impact score, Urgency, AI Explanation (expandable)
-- "Apply" or "Schedule" action buttons
+### Status Colors (for panel/alert states)
 
-### 4. System Health
-- Panel grid showing each sensor status
-- Offline/Online indicators
-- Last update timestamps
-- Diagnostic logs section
+| State | Color | Tailwind Approximation |
+|-------|-------|------------------------|
+| Active / Healthy | Green | `text-green-600 dark:text-green-400` |
+| Warning / Maintenance | Amber | `text-amber-600 dark:text-amber-400` |
+| Critical / Offline | Red | `text-red-600 dark:text-red-400` |
+| Damaged | Orange | `text-orange-600 dark:text-orange-400` |
 
----
+### Tier Colors (payment/panel tiers)
 
-## Images
-
-**Dashboard does not include traditional hero images.** Instead:
-- Use illustrated icons for empty states (e.g., "No alerts - system optimal")
-- Weather-appropriate solar panel illustrations in background of certain cards (subtle, 10% opacity)
-- SVG icons from Heroicons for all UI elements
-- Animated SVG for cleaning process visualization
+| Tier | Color |
+|------|-------|
+| Essential | Blue |
+| Standard | Green |
+| High Load | Orange |
+| Commercial / Enterprise | Purple |
 
 ---
 
-## Responsive Behavior
+## Typography
 
-**Mobile (< 768px):**
-- Hamburger menu for navigation
-- Metric cards stack vertically (grid-cols-1)
-- Charts display in portrait aspect ratio
-- Bottom navigation bar for quick access
+**Fonts:**
+- UI text: `Inter` (loaded via Google Fonts)
+- Numeric metrics: `JetBrains Mono` (sensor readings, counters)
 
-**Tablet (768px - 1024px):**
-- 2-column grid for metrics
-- Side drawer navigation (toggle)
-- Charts adapt to landscape
+**Scale:**
 
-**Desktop (> 1024px):**
-- Full 3-column dashboard layout
-- Persistent side navigation
-- Multi-chart views side-by-side
+| Use | Size | Weight | Notes |
+|-----|------|--------|-------|
+| Page title | `text-3xl` | `font-bold` | One per page |
+| Section heading | `text-xl` | `font-semibold` | |
+| Card title | `text-base` | `font-semibold` | |
+| Body / descriptions | `text-sm` | `font-normal` | |
+| Labels / metadata | `text-xs` | `font-medium` | Often `text-muted-foreground` |
+| Metric values | `text-2xl–4xl` | `font-bold font-mono` | |
 
 ---
 
-## Accessibility & Dark Mode
+## Spacing System
 
-- All text maintains 4.5:1 contrast ratio minimum
-- Focus indicators on all interactive elements
-- ARIA labels for charts and dynamic content
-- Dark mode toggle in user menu (persisted to localStorage)
-- Reduced motion respect for users with vestibular disorders
-- Screen reader announcements for alert changes
+Use Tailwind's spacing scale consistently. Three levels:
+
+| Level | Value | Usage |
+|-------|-------|-------|
+| Small | `gap-2 / p-2` | Between inline items, icon+label |
+| Medium | `gap-4 / p-4` | Between card sections, input groups |
+| Large | `gap-6 / p-6` | Card padding, between page sections |
+
+---
+
+## Component Standards
+
+### Cards
+- Always use shadcn `<Card>` — never create custom bordered `div`s to mimic a card
+- Cards use `p-6` inner padding
+- Do not nest a card inside another card
+- Cards inside sidebars must have visible padding between the card edge and the sidebar wall
+
+### Buttons
+- Use shadcn `<Button>` with its built-in size variants (`default`, `sm`, `lg`, `icon`)
+- Never apply `h-*` or `w-*` to size-icon buttons
+- Never implement custom hover/active colors — the component handles them
+- Icon-only buttons must use `size="icon"`
+
+### Badges
+- Use shadcn `<Badge>` for status labels and tier indicators
+- Badges are not interactive — do not add click handlers to badges; use buttons instead
+- Always place badges where they have room to render on one line (no wrapping)
+
+### Sidebar
+- Uses shadcn `<Sidebar>` component exclusively
+- Width controlled via `--sidebar-width` CSS variable on `<SidebarProvider>`
+- Sidebar has three sections:
+  1. **Header** — Brand logo + User profile card (name, email, active plan, sign out)
+  2. **Content** — Navigation items + Actions items
+  3. **Footer** — Settings link
+
+### Forms
+- Use shadcn `<Input>`, `<Label>`, `<Select>` — never raw HTML form elements
+- All inputs must have a paired `<Label>`
+- Form errors are displayed inline below the relevant field or in an error banner at the top
+
+---
+
+## Layout Patterns
+
+### Dashboard Grid
+```
+┌─────────────────────────────────────────────────┐
+│ Metric  │ Metric  │ Metric  │ Metric           │  ← 4 cols (lg)
+├──────────────────────────┬──────────────────────┤
+│ Real-time chart          │ Live gauges          │  ← 2 cols
+├──────────────────────────┴──────────────────────┤
+│ Alerts / Recommendations                        │  ← full width
+└─────────────────────────────────────────────────┘
+```
+
+### Panel Grid
+- Default: 5 rows × 10 columns (50 panels)
+- Each cell shows: panel number, status color, health score
+- Grid view vs. list view toggle in page header
+
+### Payment Cards
+- 4-column grid on desktop, 2-column on tablet, 1-column on mobile
+- Commercial (Enterprise) card replaces the price + payment button with a contact/booking CTA
+
+---
+
+## Dark Mode
+
+- Controlled by `ThemeProvider` via a class toggle on `document.documentElement`
+- Preference persisted to `localStorage` under key `solar-optimizer-theme`
+- All custom colors must be defined in both `:root` and `.dark` in `index.css`
+- Never hardcode colors only for light or dark mode without defining the counterpart
+
+---
+
+## Responsive Breakpoints
+
+| Breakpoint | Width | Layout |
+|------------|-------|--------|
+| Mobile | < 768px | Single column, collapsible sidebar |
+| Tablet | 768–1024px | 2-column grids, sidebar drawer |
+| Desktop | > 1024px | Full multi-column layout, persistent sidebar |
+
+---
+
+## Accessibility
+
+- Minimum contrast ratio: 4.5:1 for body text, 3:1 for large text
+- All interactive elements have `:focus-visible` outlines
+- Dynamic content (alerts, live metrics) use `aria-live` regions where applicable
+- Dark mode toggle respects `prefers-color-scheme` as the default
+- All images and icon-only buttons have `aria-label` or `title` attributes
