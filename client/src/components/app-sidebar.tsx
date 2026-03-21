@@ -1,6 +1,6 @@
 import {
   Home, TrendingUp, Lightbulb, Activity, Settings, BarChart3,
-  Grid3x3, FileText, CreditCard, Calendar, LogOut, User, ChevronRight,
+  Grid3x3, FileText, CreditCard, Calendar, LogOut,
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import {
@@ -15,7 +15,6 @@ import {
   SidebarHeader,
   SidebarFooter,
 } from "@/components/ui/sidebar";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/auth-context";
 import { useToast } from "@/hooks/use-toast";
@@ -76,11 +75,9 @@ export function AppSidebar() {
         {user && (
           <div className="mx-2 mt-3 mb-2 rounded-md border bg-muted/40 p-3">
             <div className="flex items-center gap-3">
-              <Avatar className="h-9 w-9 shrink-0">
-                <AvatarFallback className="text-xs font-semibold bg-primary/10 text-primary">
-                  {getInitials(user.name)}
-                </AvatarFallback>
-              </Avatar>
+              <div className="h-9 w-9 shrink-0 rounded-full bg-primary/10 flex items-center justify-center">
+                <span className="text-xs font-semibold text-primary">{getInitials(user.name)}</span>
+              </div>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium truncate" data-testid="text-user-name">{user.name}</p>
                 <p className="text-xs text-muted-foreground truncate" data-testid="text-user-email">{user.email}</p>
